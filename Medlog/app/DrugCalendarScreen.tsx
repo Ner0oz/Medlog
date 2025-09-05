@@ -10,10 +10,14 @@ import {
   TextInput,
   ScrollView,
 } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+
+const MED_ICONS = ['pill','needle','medical-bag','hospital-box','stethoscope'] as const;
+type MedIconName = typeof MED_ICONS[number];
 
 /* ========= أدوات التاريخ (بسيطة بدون مكتبات) ========= */
 const MONTHS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
-const WEEK = ['S','M','T','W','T','F','S']; // يبدأ من الأحد
+const WEEK = ['S','M','TU','W','T','F','S']; // يبدأ من الأحد
 
 function startOfMonth(d: Date) { return new Date(d.getFullYear(), d.getMonth(), 1); }
 function addDays(d: Date, n: number) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
@@ -114,6 +118,7 @@ export default function DrugCalendarScreen({ navigation }: any) {
     times: string[];
     imageUri?: string;
     range: string;
+    iconName: MedIconName;
   };
   const [meds, setMeds] = React.useState<MedItem[]>([]);
 
@@ -124,12 +129,14 @@ export default function DrugCalendarScreen({ navigation }: any) {
 
   const saveMed = () => {
     if (!drugName.trim()) return;
+    const iconName = MED_ICONS[Math.floor(Math.random() * MED_ICONS.length)];
     const item: MedItem = {
       id: String(Date.now()),
       name: drugName.trim(),
       doseCount,
       times: [...selectedTimes].sort((a,b) => a.localeCompare(b)),
       range: selectedRangeLabel || titleForSelected,
+      iconName,
     };
     setMeds(prev => [item, ...prev]);
     setDrugName('');
@@ -225,8 +232,8 @@ export default function DrugCalendarScreen({ navigation }: any) {
 
         {/* أيام الأسبوع */}
         <View style={styles.weekRow}>
-          {WEEK.map((d) => (
-            <Text key={d} style={[styles.weekName, styles.col]}>{d}</Text>
+          {WEEK.map((d, i) => (
+            <Text key={`${d}-${i}`} style={[styles.weekName, styles.col]}>{d}</Text>
           ))}
         </View>
 
@@ -267,6 +274,41 @@ export default function DrugCalendarScreen({ navigation }: any) {
             );
           })}
         </View>
+
+        {/* بطاقات محفوظة (أفقية) */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.savedList}
+        >
+          {meds.map(m => (
+            <View key={m.id} style={styles.card}>
+              <Pressable onPress={() => removeMed(m.id)} style={styles.cardClose}>
+                <Text style={styles.cardCloseText}>×</Text>
+              </Pressable>
+
+              <View style={styles.cardTopRow}>
+                <View style={styles.cardIcon}>
+                  <MaterialCommunityIcons name={m.iconName} size={18} color="#1D4ED8" />
+                </View>
+                <View style={{ marginLeft: 6 }}>
+                  <Text style={styles.cardName} numberOfLines={1}>{m.name}</Text>
+                  <Text style={styles.cardRange} numberOfLines={1}>{m.range}</Text>
+                </View>
+              </View>
+
+              <Text style={styles.cardSubtitle}>عدد الجرعات: {m.doseCount}</Text>
+
+              <View style={styles.cardTimesRow}>
+                {m.times.map((t, idx) => (
+                  <View key={`${t}-${idx}`} style={styles.cardTimePill}>
+                    <Text style={styles.cardTimeText}>{t}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ))}
+        </ScrollView>
 
         {/* إدخال الدواء + الجرعات + الأوقات + حفظ */}
         <View style={styles.addBox}>
@@ -320,39 +362,6 @@ export default function DrugCalendarScreen({ navigation }: any) {
             <Text style={styles.saveBtnText}>حفظ</Text>
           </Pressable>
         </View>
-
-        {/* بطاقات محفوظة (أفقية) */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.savedList}
-        >
-          {meds.map(m => (
-            <View key={m.id} style={styles.card}>
-              <Pressable onPress={() => removeMed(m.id)} style={styles.cardClose}>
-                <Text style={styles.cardCloseText}>×</Text>
-              </Pressable>
-
-              <View style={styles.cardTopRow}>
-                <View style={styles.cardIcon} />
-                <View style={{ marginLeft: 6 }}>
-                  <Text style={styles.cardName} numberOfLines={1}>{m.name}</Text>
-                  <Text style={styles.cardRange} numberOfLines={1}>{m.range}</Text>
-                </View>
-              </View>
-
-              <Text style={styles.cardSubtitle}>عدد الجرعات: {m.doseCount}</Text>
-
-              <View style={styles.cardTimesRow}>
-                {m.times.map(t => (
-                  <View key={t} style={styles.cardTimePill}>
-                    <Text style={styles.cardTimeText}>{t}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          ))}
-        </ScrollView>
 
         {/* المدى المختار (عرض إضافي) */}
         <View style={styles.footer}>
@@ -496,9 +505,9 @@ const styles = StyleSheet.create({
   dim: { opacity: 0.35 },
   dayNum: { fontSize: 13, color: '#111827' },
   cellBase: { backgroundColor: '#E6F3FB' },
-  cellInRange: { backgroundColor: '#D1FAE5' },
-  cellStart: { backgroundColor: '#A7F3D0', borderTopLeftRadius: 8, borderBottomLeftRadius: 8 },
-  cellEnd: { backgroundColor: '#A7F3D0', borderTopRightRadius: 8, borderBottomRightRadius: 8 },
+  cellInRange: { backgroundColor: '#A8CBE0' },
+  cellStart: { backgroundColor: '#189CEA', borderTopLeftRadius: 8, borderBottomLeftRadius: 8 },
+  cellEnd: { backgroundColor: '#189CEA', borderTopRightRadius: 8, borderBottomRightRadius: 8 },
   dayNumActive: { fontWeight: '700' },
 
   /* إدخال الدواء */
@@ -547,7 +556,7 @@ const styles = StyleSheet.create({
   /* بطاقات محفوظة (أفقية) */
   savedList: { paddingVertical: 10, paddingRight: 4 },
   card: {
-    width: 220, padding: 10, marginRight: 10, backgroundColor: '#FFFFFF',
+    width: 220, padding: 10, marginRight: 10, backgroundColor: '#EDF2F3',
     borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12,
     shadowColor: '#000', shadowOpacity: 0.06, shadowOffset: { width: 0, height: 1 },
     shadowRadius: 2, elevation: 1, position: 'relative',
@@ -555,13 +564,13 @@ const styles = StyleSheet.create({
   cardClose: { position: 'absolute', top: 6, right: 6, zIndex: 10, padding: 2 },
   cardCloseText: { fontSize: 16, color: '#EF4444' },
   cardTopRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
-  cardIcon: { width: 28, height: 28, borderRadius: 6, backgroundColor: '#DBEAFE' }, // مكان صورتك
-  cardName: { fontSize: 13, fontWeight: '700', color: '#111827', maxWidth: 160 },
+  cardIcon: { width: 28, height: 28, borderRadius: 6, backgroundColor: '#DBEAFE', alignItems: 'center', justifyContent: 'center' }, // مكان صورتك
+  cardName: { fontSize: 15, fontWeight: '700', color: '#111827', maxWidth: 160 },
   cardRange: { fontSize: 11, color: '#6B7280' },
-  cardSubtitle: { fontSize: 12, color: '#1F2937', marginBottom: 4 },
+  cardSubtitle: { fontSize: 12, color: '#007AC2', marginBottom: 4 , fontWeight: '700'},
   cardTimesRow: { flexDirection: 'row', flexWrap: 'wrap' },
   cardTimePill: { paddingVertical: 3, paddingHorizontal: 8, borderRadius: 12, backgroundColor: '#F3F4F6', marginRight: 6, marginBottom: 6 },
-  cardTimeText: { fontSize: 11, color: '#111827' },
+  cardTimeText: { fontSize: 11, color: '#007AC2' , fontWeight: '700'},
 
   /* أسفل الصفحة */
   footer: { paddingVertical: 10, alignSelf: 'stretch' },
