@@ -1,4 +1,3 @@
-// src/screens/DrugCalendar/DrugCalendarScreen.tsx
 import React from 'react';
 import {
   View,
@@ -501,10 +500,14 @@ const styles = StyleSheet.create({
     borderRightWidth: 1,
     borderBottomWidth: 1,
     borderColor: '#E5E7EB',
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
   },
   dim: { opacity: 0.35 },
   dayNum: { fontSize: 13, color: '#111827' },
-  cellBase: { backgroundColor: '#E6F3FB' },
+  cellBase: { backgroundColor: '#E6F3FB', borderTopLeftRadius: 0, borderTopRightRadius: 0, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
   cellInRange: { backgroundColor: '#A8CBE0' },
   cellStart: { backgroundColor: '#189CEA', borderTopLeftRadius: 8, borderBottomLeftRadius: 8 },
   cellEnd: { backgroundColor: '#189CEA', borderTopRightRadius: 8, borderBottomRightRadius: 8 },
