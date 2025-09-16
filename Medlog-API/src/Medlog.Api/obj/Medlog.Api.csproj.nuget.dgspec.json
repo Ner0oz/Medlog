@@ -1,0 +1,296 @@
+{
+  "format": 1,
+  "restore": {
+    "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Api/Medlog.Api.csproj": {}
+  },
+  "projects": {
+    "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Api/Medlog.Api.csproj": {
+      "version": "1.0.0",
+      "restore": {
+        "projectUniqueName": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Api/Medlog.Api.csproj",
+        "projectName": "Medlog.Api",
+        "projectPath": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Api/Medlog.Api.csproj",
+        "packagesPath": "/home/ner0/.nuget/packages/",
+        "outputPath": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Api/obj/",
+        "projectStyle": "PackageReference",
+        "configFilePaths": [
+          "/home/ner0/.nuget/NuGet/NuGet.Config"
+        ],
+        "originalTargetFrameworks": [
+          "net9.0"
+        ],
+        "sources": {
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net9.0": {
+            "targetAlias": "net9.0",
+            "projectReferences": {
+              "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Application/Medlog.Application.csproj": {
+                "projectPath": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Application/Medlog.Application.csproj"
+              },
+              "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Infrastructure/Medlog.Infrastructure.csproj": {
+                "projectPath": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Infrastructure/Medlog.Infrastructure.csproj"
+              }
+            }
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        },
+        "SdkAnalysisLevel": "9.0.300"
+      },
+      "frameworks": {
+        "net9.0": {
+          "targetAlias": "net9.0",
+          "dependencies": {
+            "AutoMapper": {
+              "target": "Package",
+              "version": "[15.0.1, )"
+            },
+            "Microsoft.AspNetCore.OpenApi": {
+              "target": "Package",
+              "version": "[9.0.9, )"
+            }
+          },
+          "imports": [
+            "net461",
+            "net462",
+            "net47",
+            "net471",
+            "net472",
+            "net48",
+            "net481"
+          ],
+          "assetTargetFallback": true,
+          "warn": true,
+          "frameworkReferences": {
+            "Microsoft.AspNetCore.App": {
+              "privateAssets": "none"
+            },
+            "Microsoft.NETCore.App": {
+              "privateAssets": "all"
+            }
+          },
+          "runtimeIdentifierGraphPath": "/usr/share/dotnet/sdk/9.0.305/PortableRuntimeIdentifierGraph.json"
+        }
+      }
+    },
+    "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Application/Medlog.Application.csproj": {
+      "version": "1.0.0",
+      "restore": {
+        "projectUniqueName": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Application/Medlog.Application.csproj",
+        "projectName": "Medlog.Application",
+        "projectPath": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Application/Medlog.Application.csproj",
+        "packagesPath": "/home/ner0/.nuget/packages/",
+        "outputPath": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Application/obj/",
+        "projectStyle": "PackageReference",
+        "configFilePaths": [
+          "/home/ner0/.nuget/NuGet/NuGet.Config"
+        ],
+        "originalTargetFrameworks": [
+          "net9.0"
+        ],
+        "sources": {
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net9.0": {
+            "targetAlias": "net9.0",
+            "projectReferences": {
+              "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Domain/Medlog.Domain.csproj": {
+                "projectPath": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Domain/Medlog.Domain.csproj"
+              }
+            }
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        },
+        "SdkAnalysisLevel": "9.0.300"
+      },
+      "frameworks": {
+        "net9.0": {
+          "targetAlias": "net9.0",
+          "dependencies": {
+            "AutoMapper": {
+              "target": "Package",
+              "version": "[15.0.1, )"
+            },
+            "FluentValidation": {
+              "target": "Package",
+              "version": "[12.0.0, )"
+            },
+            "MediatR": {
+              "target": "Package",
+              "version": "[13.0.0, )"
+            }
+          },
+          "imports": [
+            "net461",
+            "net462",
+            "net47",
+            "net471",
+            "net472",
+            "net48",
+            "net481"
+          ],
+          "assetTargetFallback": true,
+          "warn": true,
+          "frameworkReferences": {
+            "Microsoft.NETCore.App": {
+              "privateAssets": "all"
+            }
+          },
+          "runtimeIdentifierGraphPath": "/usr/share/dotnet/sdk/9.0.305/PortableRuntimeIdentifierGraph.json"
+        }
+      }
+    },
+    "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Domain/Medlog.Domain.csproj": {
+      "version": "1.0.0",
+      "restore": {
+        "projectUniqueName": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Domain/Medlog.Domain.csproj",
+        "projectName": "Medlog.Domain",
+        "projectPath": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Domain/Medlog.Domain.csproj",
+        "packagesPath": "/home/ner0/.nuget/packages/",
+        "outputPath": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Domain/obj/",
+        "projectStyle": "PackageReference",
+        "configFilePaths": [
+          "/home/ner0/.nuget/NuGet/NuGet.Config"
+        ],
+        "originalTargetFrameworks": [
+          "net9.0"
+        ],
+        "sources": {
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net9.0": {
+            "targetAlias": "net9.0",
+            "projectReferences": {}
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        },
+        "SdkAnalysisLevel": "9.0.300"
+      },
+      "frameworks": {
+        "net9.0": {
+          "targetAlias": "net9.0",
+          "imports": [
+            "net461",
+            "net462",
+            "net47",
+            "net471",
+            "net472",
+            "net48",
+            "net481"
+          ],
+          "assetTargetFallback": true,
+          "warn": true,
+          "frameworkReferences": {
+            "Microsoft.NETCore.App": {
+              "privateAssets": "all"
+            }
+          },
+          "runtimeIdentifierGraphPath": "/usr/share/dotnet/sdk/9.0.305/PortableRuntimeIdentifierGraph.json"
+        }
+      }
+    },
+    "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Infrastructure/Medlog.Infrastructure.csproj": {
+      "version": "1.0.0",
+      "restore": {
+        "projectUniqueName": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Infrastructure/Medlog.Infrastructure.csproj",
+        "projectName": "Medlog.Infrastructure",
+        "projectPath": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Infrastructure/Medlog.Infrastructure.csproj",
+        "packagesPath": "/home/ner0/.nuget/packages/",
+        "outputPath": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Infrastructure/obj/",
+        "projectStyle": "PackageReference",
+        "configFilePaths": [
+          "/home/ner0/.nuget/NuGet/NuGet.Config"
+        ],
+        "originalTargetFrameworks": [
+          "net9.0"
+        ],
+        "sources": {
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net9.0": {
+            "targetAlias": "net9.0",
+            "projectReferences": {
+              "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Domain/Medlog.Domain.csproj": {
+                "projectPath": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Domain/Medlog.Domain.csproj"
+              }
+            }
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct"
+        },
+        "SdkAnalysisLevel": "9.0.300"
+      },
+      "frameworks": {
+        "net9.0": {
+          "targetAlias": "net9.0",
+          "dependencies": {
+            "Microsoft.EntityFrameworkCore": {
+              "target": "Package",
+              "version": "[9.0.9, )"
+            },
+            "Npgsql.EntityFrameworkCore.PostgreSQL": {
+              "target": "Package",
+              "version": "[9.0.4, )"
+            }
+          },
+          "imports": [
+            "net461",
+            "net462",
+            "net47",
+            "net471",
+            "net472",
+            "net48",
+            "net481"
+          ],
+          "assetTargetFallback": true,
+          "warn": true,
+          "frameworkReferences": {
+            "Microsoft.NETCore.App": {
+              "privateAssets": "all"
+            }
+          },
+          "runtimeIdentifierGraphPath": "/usr/share/dotnet/sdk/9.0.305/PortableRuntimeIdentifierGraph.json"
+        }
+      }
+    }
+  }
+}
