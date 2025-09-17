@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Interactioningest")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e0a2929e9c63e88d700b94d99bef436d0c945fc3")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+15f83f0ac8e7e0311d1a1a4a2030366f4e689020")]
 [assembly: System.Reflection.AssemblyProductAttribute("Interactioningest")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Interactioningest")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

@@ -48,22 +48,51 @@ static string Norm(string s)
     return s;
 }
 
-static string MapSeverity(string? sevText, string? desc)
-{
-    string t = (sevText ?? "").ToLowerInvariant();
-    string d = (desc ?? "").ToLowerInvariant();
-    string hay = string.IsNullOrWhiteSpace(t) ? d : t;
+static int Rank(string sev) => sev switch { "high" => 3, "moderate" => 2, "low" => 1, _ => 0 };
+static string MaxSev(string a, string b) => Rank(a) >= Rank(b) ? a : b;
 
-    if (hay.Contains("major") || hay.Contains("contraindicat") ||
-        hay.Contains("life-threatening") || hay.Contains("serious") || hay.Contains("significant"))
+static string ClassifyTokens(string text)
+{
+    var t = text.ToLowerInvariant();
+
+    // --- HIGH (avoid/contraindicated/serious outcomes) ---
+    if (t.Contains("contraindicat") || t.Contains("do not use") || t.Contains("avoid combination") || t.Contains("avoid concomitant") ||
+        t.Contains("not recommended together") || t.Contains("life-threatening") || t.Contains("fatal") ||
+        t.Contains("major") || t.Contains("severe") || t.Contains("significant and clinically relevant") ||
+        // bleeding-specific (very common in anticoagulant interactions)
+        (t.Contains("bleeding") && (t.Contains("increase") || t.Contains("risk") || t.Contains("enhance"))) ||
+        // serious cardiotoxic
+        (t.Contains("qt prolong") && (t.Contains("increase") || t.Contains("risk") || t.Contains("torsade"))) ||
+        // strong cns/respiratory depression
+        (t.Contains("respiratory depression") || (t.Contains("cns depress") && t.Contains("increase"))))
         return "high";
-    if (hay.Contains("moderate") || hay.Contains("monitor") || hay.Contains("adjust") || hay.Contains("caution"))
+
+    // --- MODERATE (monitor/adjust/caution/clinically significant but not absolute) ---
+    if (t.Contains("moderate") || t.Contains("monitor") || t.Contains("close monitoring") ||
+        t.Contains("dose adjust") || t.Contains("dosage adjust") || t.Contains("adjust dose") ||
+        t.Contains("use caution") || t.Contains("exercise caution") ||
+        t.Contains("increase") || t.Contains("decrease") || t.Contains("reduce") || t.Contains("elevate") ||
+        t.Contains("potentiate") || t.Contains("enhance") || t.Contains("diminish") ||
+        t.Contains("hypotension") || t.Contains("sedation") || t.Contains("cns depression") ||
+        t.Contains("hyperkalemia") || t.Contains("hepatotoxic") || t.Contains("nephrotoxic") ||
+        t.Contains("qt prolong"))
         return "moderate";
-    if (hay.Contains("minor"))
+
+    // --- LOW (minor / unlikely clinically significant) ---
+    if (t.Contains("minor") || t.Contains("no clinically significant") || t.Contains("unlikely to be clinically significant"))
         return "low";
+
     return "unknown";
 }
-static int Rank(string sev) => sev switch { "high" => 3, "moderate" => 2, "low" => 1, _ => 0 };
+
+static string MapSeverity(string? sevText, string? desc)
+{
+    // Some datasets put "N/A" in <severity>. So classify both fields and take the max.
+    var s1 = string.IsNullOrWhiteSpace(sevText) ? "unknown" : ClassifyTokens(sevText);
+    var s2 = string.IsNullOrWhiteSpace(desc)    ? "unknown" : ClassifyTokens(desc);
+    return MaxSev(s1, s2);
+}
+
 static string Shorten(string? s, int max) => string.IsNullOrEmpty(s) ? "" : (s!.Length > max ? s[..max] + "…" : s);
 
 // Read all TEXT/CDATA inside the current element (even if it has children), then skip it on the outer reader.
