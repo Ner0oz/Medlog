@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Medlog.Domain")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+ab82163420a67b59b672e0f2ecface7f45fa35cc")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e0a2929e9c63e88d700b94d99bef436d0c945fc3")]
 [assembly: System.Reflection.AssemblyProductAttribute("Medlog.Domain")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Medlog.Domain")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
