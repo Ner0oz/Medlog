@@ -10,10 +10,11 @@
 using System;
 using System.Reflection;
 
+[assembly: Microsoft.Extensions.Configuration.UserSecrets.UserSecretsIdAttribute("c56c1949-2789-429d-8464-65f994cc8695")]
 [assembly: System.Reflection.AssemblyCompanyAttribute("Medlog.Api")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e0a2929e9c63e88d700b94d99bef436d0c945fc3")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+da9a8501af3fe0f28847f7fec66ce7eb0922a550")]
 [assembly: System.Reflection.AssemblyProductAttribute("Medlog.Api")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Medlog.Api")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

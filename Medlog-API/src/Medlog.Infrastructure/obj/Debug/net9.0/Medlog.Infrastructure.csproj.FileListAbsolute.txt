@@ -14,3 +14,5 @@
 /home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Infrastructure/obj/Debug/net9.0/refint/Medlog.Infrastructure.dll
 /home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Infrastructure/obj/Debug/net9.0/Medlog.Infrastructure.pdb
 /home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Infrastructure/obj/Debug/net9.0/ref/Medlog.Infrastructure.dll
+/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Infrastructure/bin/Debug/net9.0/Medlog.Application.dll
+/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Infrastructure/bin/Debug/net9.0/Medlog.Application.pdb
