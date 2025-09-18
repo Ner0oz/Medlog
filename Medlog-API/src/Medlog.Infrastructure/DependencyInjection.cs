@@ -8,6 +8,8 @@ using Medlog.Domain.Abstractions.Security;
 using Medlog.Infrastructure.Security;
 using Medlog.Application.Auth;
 using Medlog.Infrastructure.Auth;
+using Medlog.Domain.Abstractions.Services;
+using Medlog.Infrastructure.Interactions;
 
 namespace Medlog.Infrastructure;
 
@@ -17,7 +19,7 @@ public static class DependencyInjection
     {
         services.AddDbContext<MedlogDbContext>(opt =>
             opt.UseNpgsql(config.GetConnectionString("Default")));
-
+        services.AddScoped<IInteractionService, InteractionService>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IUserProfileRepository, UserProfileRepository>();
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();

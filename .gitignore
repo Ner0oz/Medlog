@@ -41,11 +41,25 @@ yarn-error.*
 Drugbank-Data/
 
 # local secrets
-Medlog-API/src/Medlog.Api/appsettings.Local.json
+appsettings.Local.json
 .env
 
 # VS/.NET user secrets folder (just in case)
 **/secrets.json
+
+# .NET build output
+**/bin/
+**/obj/
+
+# IDE cruft (optional but recommended)
+.vs/
+.idea/
+*.user
+*.suo
+
+# OS
+.DS_Store
+Thumbs.db
 
 
 app-example
