@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "dgSpecHash": "QM9whZSBIJ4=",
+  "dgSpecHash": "awQ7JxQkJs4=",
   "success": true,
   "projectFilePath": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Api/Medlog.Api.csproj",
   "expectedPackageFiles": [
@@ -14,7 +14,6 @@
     "/home/ner0/.nuget/packages/mapster.core/1.2.1/mapster.core.1.2.1.nupkg.sha512",
     "/home/ner0/.nuget/packages/mediatr/13.0.0/mediatr.13.0.0.nupkg.sha512",
     "/home/ner0/.nuget/packages/mediatr.contracts/2.0.1/mediatr.contracts.2.0.1.nupkg.sha512",
-    "/home/ner0/.nuget/packages/mediatr.extensions.microsoft.dependencyinjection/11.1.0/mediatr.extensions.microsoft.dependencyinjection.11.1.0.nupkg.sha512",
     "/home/ner0/.nuget/packages/microsoft.aspnetcore.authentication.jwtbearer/9.0.9/microsoft.aspnetcore.authentication.jwtbearer.9.0.9.nupkg.sha512",
     "/home/ner0/.nuget/packages/microsoft.aspnetcore.openapi/9.0.9/microsoft.aspnetcore.openapi.9.0.9.nupkg.sha512",
     "/home/ner0/.nuget/packages/microsoft.bcl.asyncinterfaces/7.0.0/microsoft.bcl.asyncinterfaces.7.0.0.nupkg.sha512",
@@ -71,18 +70,5 @@
     "/home/ner0/.nuget/packages/system.text.json/9.0.9/system.text.json.9.0.9.nupkg.sha512",
     "/home/ner0/.nuget/packages/system.threading.channels/7.0.0/system.threading.channels.7.0.0.nupkg.sha512"
   ],
-  "logs": [
-    {
-      "code": "NU1608",
-      "level": "Warning",
-      "message": "Detected package version outside of dependency constraint: MediatR.Extensions.Microsoft.DependencyInjection 11.1.0 requires MediatR (>= 11.0.0 && < 12.0.0) but version MediatR 13.0.0 was resolved.",
-      "projectPath": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Api/Medlog.Api.csproj",
-      "warningLevel": 1,
-      "filePath": "/home/ner0/Projects/Senior-Project---Medlog/Medlog-API/src/Medlog.Api/Medlog.Api.csproj",
-      "libraryId": "MediatR",
-      "targetGraphs": [
-        "net9.0"
-      ]
-    }
-  ]
+  "logs": []
 }

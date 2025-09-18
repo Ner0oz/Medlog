@@ -19,6 +19,7 @@ public static class DependencyInjection
             opt.UseNpgsql(config.GetConnectionString("Default")));
 
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IUserProfileRepository, UserProfileRepository>();
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
         services.AddSingleton<ITokenService, TokenService>();
         return services;

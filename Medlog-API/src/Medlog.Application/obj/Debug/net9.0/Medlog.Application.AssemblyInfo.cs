@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Medlog.Application")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+da9a8501af3fe0f28847f7fec66ce7eb0922a550")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+9f6b76436cb6b75324a255e7de6bf041cb58d818")]
 [assembly: System.Reflection.AssemblyProductAttribute("Medlog.Application")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Medlog.Application")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

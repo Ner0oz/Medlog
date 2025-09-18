@@ -1,10 +1,12 @@
 using System.Text;
-using FluentValidation;
+using FluentValidation;                         // <-- needed for AddValidatorsFromAssembly
 using MediatR;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Medlog.Application.Auth.Validation;
 using Medlog.Infrastructure;
+using Medlog.Application.Auth.Commands;   // Login
+using Medlog.Application.Auth.DTOs;      // SignupRequest
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional:true, reloadOnChange:true);
@@ -14,8 +16,11 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 // MediatR + Validators (scan Application assembly)
-builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(SignupValidator).Assembly));
-builder.Services.AddValidatorsFromAssembly(typeof(SignupValidator).Assembly);
+builder.Services.AddMediatR(cfg =>
+    cfg.RegisterServicesFromAssembly(typeof(Login).Assembly));
+
+builder.Services.AddValidatorsFromAssembly(
+    typeof(SignupRequest).Assembly);
 
 // Infra (EF/Repos/Hasher/JWT)
 builder.Services.AddInfrastructure(builder.Configuration);
