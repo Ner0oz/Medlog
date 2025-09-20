@@ -1,38 +1,42 @@
 import React, { useState } from "react";
 import {
-  SafeAreaView,
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  Image,
-  ScrollView,
-  Platform,
-  Modal,           // ⬅️ لإظهار الـ DatePicker كـ Bottom Sheet
-  Pressable,
+  SafeAreaView, View, Text, TextInput, TouchableOpacity, StyleSheet, Image,
+  ScrollView, Platform, Modal, Pressable, ActivityIndicator, Alert
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons, Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import CountryPicker from "react-native-country-picker-modal";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { api } from "../services/api";
 
 export default function RegisterScreen() {
   const router = useRouter();
 
-  // ✅ تاريخ الميلاد (Modal)
+  // نموذج البيانات
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName]   = useState("");
+  const [email, setEmail]         = useState("");
+  const [phoneLocal, setPhoneLocal] = useState("");
+  const [password, setPassword]   = useState("");
+
+  // تاريخ الميلاد (Modal)
   const [dob, setDob] = useState(null);
-  const [tempDob, setTempDob] = useState(new Date(1998, 0, 1)); // التاريخ المؤقت داخل المودال
+  const [tempDob, setTempDob] = useState(new Date(1998, 0, 1));
   const [showDateModal, setShowDateModal] = useState(false);
 
-  // ✅ الهاتف (الدولة + مفتاح الاتصال)
+  // الهاتف (الدولة + مفتاح الاتصال)
   const [countryCode, setCountryCode] = useState("SA");
   const [callingCode, setCallingCode] = useState("966");
   const [showCountries, setShowCountries] = useState(false);
 
-  // ✅ كلمة المرور
+  // كلمة المرور
   const [passwordVisible, setPasswordVisible] = useState(false);
+
+  // حالة التحميل والخطأ
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState("");
 
   const formatDate = (date) => {
     if (!date) return "";
@@ -41,16 +45,48 @@ export default function RegisterScreen() {
     const d = `${date.getDate()}`.padStart(2, "0");
     return `${y}/${m}/${d}`;
   };
+  const toISO = (date) => date ? new Date(date).toISOString() : null;
 
-  const openDate = () => {
-    setTempDob(dob || new Date(1998, 0, 1));
-    setShowDateModal(true);
-  };
-  const confirmDate = () => {
-    setDob(tempDob);
-    setShowDateModal(false);
-  };
+  const openDate = () => { setTempDob(dob || new Date(1998, 0, 1)); setShowDateModal(true); };
+  const confirmDate = () => { setDob(tempDob); setShowDateModal(false); };
   const cancelDate = () => setShowDateModal(false);
+
+  const onSubmit = async () => {
+    setErr("");
+    if (!firstName || !lastName || !email.trim() || !password || !dob) {
+      setErr("الرجاء تعبئة جميع الحقول الأساسية.");
+      return;
+    }
+    try {
+      setLoading(true);
+
+      // 1) SIGNUP
+      await api.post("/auth/signup", { email: email.trim(), password });
+
+      // 2) LOGIN للحصول على التوكن
+      const loginRes = await api.post("/auth/login", { email: email.trim(), password });
+      const token = loginRes?.data?.token ?? (typeof loginRes?.data === "string" ? loginRes.data : null);
+      if (!token) throw new Error("لم يتم استلام رمز الدخول.");
+      await AsyncStorage.setItem("auth_token", String(token));
+
+      // 3) PUT /profile
+      const fullPhone = `+${callingCode}${phoneLocal?.replace(/\D/g, "")}`;
+      await api.put("/profile", {
+        firstName,
+        lastName,
+        dob: toISO(dob),
+        phone: fullPhone,
+      });
+
+      Alert.alert("تم", "تم إنشاء الحساب وتحديث الملف بنجاح.");
+      router.replace("/home"); // أو router.replace('/login') إذا تفضّل
+    } catch (e) {
+      const msg = e?.response?.data || e?.message || "حدث خطأ أثناء إنشاء الحساب.";
+      setErr(typeof msg === "string" ? msg : "حدث خطأ أثناء إنشاء الحساب.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -64,11 +100,7 @@ export default function RegisterScreen() {
         <View style={styles.container}>
           {/* الشعار */}
           <View style={styles.logoRow}>
-            <Image
-              source={require("../assets/medlog_logo.png")}
-              style={styles.logo}
-              resizeMode="contain"
-            />
+            <Image source={require("../assets/medlog_logo.png")} style={styles.logo} resizeMode="contain" />
           </View>
 
           {/* الاسم الأول / الأخير */}
@@ -80,6 +112,8 @@ export default function RegisterScreen() {
                 placeholderTextColor="#9AA3AF"
                 style={styles.input}
                 textAlign="right"
+                value={firstName}
+                onChangeText={(t) => { setFirstName(t); if (err) setErr(""); }}
               />
             </View>
 
@@ -90,6 +124,8 @@ export default function RegisterScreen() {
                 placeholderTextColor="#9AA3AF"
                 style={styles.input}
                 textAlign="right"
+                value={lastName}
+                onChangeText={(t) => { setLastName(t); if (err) setErr(""); }}
               />
             </View>
           </View>
@@ -104,13 +140,14 @@ export default function RegisterScreen() {
               style={styles.input}
               textAlign="right"
               autoCapitalize="none"
+              value={email}
+              onChangeText={(t) => { setEmail(t); if (err) setErr(""); }}
             />
           </View>
 
-          {/* ✅ تاريخ الميلاد (Placeholder + أيقونة يسار + Modal) */}
+          {/* تاريخ الميلاد */}
           <View style={styles.fieldBox}>
             <Text style={styles.label}>تاريخ الميلاد</Text>
-
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={openDate}
@@ -119,37 +156,23 @@ export default function RegisterScreen() {
               <Text style={[styles.valueText, { flex: 1, textAlign: "right", color: dob ? "#111827" : "#9AA3AF" }]}>
                 {dob ? formatDate(dob) : "YYYY/MM/DD"}
               </Text>
-
-              {/* أيقونة التقويم على اليسار */}
               <View style={{ paddingHorizontal: 8 }}>
-                <MaterialCommunityIcons
-                  name="calendar-blank-outline"
-                  size={20}
-                  color="#6C737F"
-                />
+                <MaterialCommunityIcons name="calendar-blank-outline" size={20} color="#6C737F" />
               </View>
             </TouchableOpacity>
 
             {/* Modal للـ DatePicker */}
-            <Modal
-              visible={showDateModal}
-              transparent
-              animationType="slide"
-              onRequestClose={cancelDate}
-            >
+            <Modal visible={showDateModal} transparent animationType="slide" onRequestClose={cancelDate}>
               <Pressable style={styles.backdrop} onPress={cancelDate} />
               <View style={styles.sheet}>
                 <Text style={styles.sheetTitle}>اختر تاريخ الميلاد</Text>
-
                 <DateTimePicker
                   value={tempDob}
                   mode="date"
                   display={Platform.OS === "ios" ? "spinner" : "default"}
                   onChange={(e, selected) => {
                     if (Platform.OS === "android") {
-                      if (e.type === "set" && selected) {
-                        setDob(selected);
-                      }
+                      if (e.type === "set" && selected) setDob(selected);
                       setShowDateModal(false);
                     } else {
                       if (selected) setTempDob(selected);
@@ -157,7 +180,6 @@ export default function RegisterScreen() {
                   }}
                   maximumDate={new Date()}
                 />
-
                 {Platform.OS === "ios" && (
                   <View style={styles.sheetButtons}>
                     <TouchableOpacity style={[styles.sheetBtn, styles.cancelBtn]} onPress={cancelDate}>
@@ -172,16 +194,11 @@ export default function RegisterScreen() {
             </Modal>
           </View>
 
-          {/* ✅ رقم الجوال (قائمة دول عند ضغط العَلَم) */}
+          {/* رقم الجوال */}
           <View style={styles.fieldBox}>
             <Text style={styles.label}>رقم الجوال</Text>
-
             <View style={[styles.input, styles.phoneRow]}>
-              <TouchableOpacity
-                onPress={() => setShowCountries(true)}
-                style={styles.countryBox}
-                activeOpacity={0.7}
-              >
+              <TouchableOpacity onPress={() => setShowCountries(true)} style={styles.countryBox} activeOpacity={0.7}>
                 <CountryPicker
                   countryCode={countryCode}
                   withFilter
@@ -207,20 +224,23 @@ export default function RegisterScreen() {
                 style={styles.phoneInput}
                 keyboardType="phone-pad"
                 textAlign="left"
+                value={phoneLocal}
+                onChangeText={(t) => { setPhoneLocal(t); if (err) setErr(""); }}
               />
             </View>
           </View>
 
-          {/* ✅ كلمة السر (أيقونة العين يسار) */}
+          {/* كلمة السر */}
           <View style={styles.fieldBox}>
             <Text style={styles.label}>إنشاء كلمة السر</Text>
-
             <View style={[styles.input, styles.inputWithIcon]}>
               <TextInput
                 placeholder="••••••••"
                 placeholderTextColor="#9AA3AF"
                 style={[styles.flex1, { textAlign: "right" }]}
                 secureTextEntry={!passwordVisible}
+                value={password}
+                onChangeText={(t) => { setPassword(t); if (err) setErr(""); }}
               />
               <TouchableOpacity
                 onPress={() => setPasswordVisible((v) => !v)}
@@ -229,28 +249,18 @@ export default function RegisterScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={passwordVisible ? "إخفاء كلمة السر" : "إظهار كلمة السر"}
               >
-                <Ionicons
-                  name={passwordVisible ? "eye-off-outline" : "eye-outline"}
-                  size={20}
-                  color="#6C737F"
-                />
+                <Ionicons name={passwordVisible ? "eye-off-outline" : "eye-outline"} size={20} color="#6C737F" />
               </TouchableOpacity>
             </View>
           </View>
 
+          {/* رسالة خطأ */}
+          {err ? <Text style={{ color: "#DC2626", textAlign: "right", marginTop: 6 }}>{err}</Text> : null}
+
           {/* زر إنشاء الحساب */}
-          <TouchableOpacity
-            activeOpacity={0.85}
-            style={{ marginTop: 8 }}
-            onPress={() => router.replace("/login")}
-          >
-            <LinearGradient
-              colors={["#2E86C1", "#2E86C1"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.primaryBtn}
-            >
-              <Text style={styles.primaryBtnText}>إنشاء الحساب</Text>
+          <TouchableOpacity activeOpacity={0.85} style={{ marginTop: 8 }} onPress={onSubmit} disabled={loading}>
+            <LinearGradient colors={["#2E86C1", "#2E86C1"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.primaryBtn}>
+              {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>إنشاء الحساب</Text>}
             </LinearGradient>
           </TouchableOpacity>
 
@@ -385,53 +395,20 @@ const styles = StyleSheet.create({
   loginLink: { color: "#0F6FB5", fontSize: 12, fontWeight: "700" },
 
   // Modal Styles
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.35)",
-  },
+  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
   sheet: {
     position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
+    left: 0, right: 0, bottom: 0,
     backgroundColor: "#007bc2ff",
-    paddingTop: 14,
-    paddingBottom: 18,
-    paddingHorizontal: 16,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+    paddingTop: 14, paddingBottom: 18, paddingHorizontal: 16,
+    borderTopLeftRadius: 16, borderTopRightRadius: 16,
   },
-  sheetTitle: {
-    textAlign: "center",
-    fontSize: 15,
-    color: "#111827",
-    marginBottom: 6,
-  },
-  sheetButtons: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 8,
-  },
+  sheetTitle: { textAlign: "center", fontSize: 15, color: "#111827", marginBottom: 6 },
+  sheetButtons: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 },
   sheetBtn: {
-    flex: 1,
-    height: 44,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
+    flex: 1, height: 44, borderRadius: 10, alignItems: "center", justifyContent: "center", borderWidth: 1,
   },
-  cancelBtn: {
-    marginRight: 8,
-    borderColor: "#E5E7EB",
-  },
-  okBtn: {
-    marginLeft: 8,
-    backgroundColor: "#1273DE",
-    borderColor: "#1273DE",
-  },
-  sheetBtnText: {
-    color: "#111827",
-    fontSize: 14,
-    fontWeight: "600",
-  },
+  cancelBtn: { marginRight: 8, borderColor: "#E5E7EB" },
+  okBtn: { marginLeft: 8, backgroundColor: "#1273DE", borderColor: "#1273DE" },
+  sheetBtnText: { color: "#111827", fontSize: 14, fontWeight: "600" },
 });
