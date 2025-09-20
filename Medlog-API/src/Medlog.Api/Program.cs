@@ -1,28 +1,62 @@
 using System.Text;
-using FluentValidation;                             // for AddValidatorsFromAssembly
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using FluentValidation;
 using MediatR;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
-using Medlog.Infrastructure;
-
-// point MediatR scan at any type in Application assembly:
-using Medlog.Application.Auth.Commands;             // e.g., Login
-using Medlog.Application.Auth.DTOs;                 // e.g., SignupRequest
-using Medlog.Application.Interactions.Queries;      // e.g., CheckInteractions
 using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi.Any;
+
+using Medlog.Infrastructure;
+using Medlog.Infrastructure.Schedules;
+using Medlog.Application.Auth.Commands;         // MediatR scan anchor
+using Medlog.Application.Auth.DTOs;            // Validators scan anchor
+using Medlog.Application.Interactions.Queries; // If used elsewhere
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
 
-builder.Services.AddControllers();
+// JSON: DateOnly/TimeOnly converters for MVC
+builder.Services.AddControllers()
+    .AddJsonOptions(o =>
+    {
+        o.JsonSerializerOptions.Converters.Add(new DateOnlyJsonConverter());
+        o.JsonSerializerOptions.Converters.Add(new TimeOnlyJsonConverter());
+        o.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+    });
+
+// JSON: also for minimal/HttpJson pipeline (safe default)
+builder.Services.ConfigureHttpJsonOptions(o =>
+{
+    o.SerializerOptions.Converters.Add(new DateOnlyJsonConverter());
+    o.SerializerOptions.Converters.Add(new TimeOnlyJsonConverter());
+    o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+});
+
 builder.Services.AddEndpointsApiExplorer();
+
+// Swagger config + mappings for DateOnly/TimeOnly
 builder.Services.AddSwaggerGen(c =>
 {
-    // Optional but handy: JWT button in Swagger UI
     c.SwaggerDoc("v1", new OpenApiInfo { Title = "Medlog API", Version = "v1" });
+
+    c.MapType<DateOnly>(() => new OpenApiSchema
+    {
+        Type = "string",
+        Format = "date"
+    });
+
+    c.MapType<TimeOnly>(() => new OpenApiSchema
+    {
+        Type = "string",
+        Format = "time"
+    });
+
+    // JWT authorize button
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Description = "Paste JWT here (without the word 'Bearer').",
+        Description = "JWT Authorization header. Example: Bearer {token}",
         Name = "Authorization",
         In = ParameterLocation.Header,
         Type = SecuritySchemeType.Http,
@@ -34,30 +68,24 @@ builder.Services.AddSwaggerGen(c =>
         {
             new OpenApiSecurityScheme
             {
-                Reference = new OpenApiReference
-                {
-                    Type = ReferenceType.SecurityScheme,
-                    Id = "Bearer"
-                }
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
             },
             Array.Empty<string>()
         }
     });
 });
 
-// MediatR: a single scan of the Application assembly is enough
-builder.Services.AddMediatR(cfg =>
-    cfg.RegisterServicesFromAssembly(typeof(Login).Assembly));
-// (No need to call AddMediatR a second time for CheckInteractions)
-
-// FluentValidation: make sure the DI package is installed in the *API* project
-// dotnet add src/Medlog.Api package FluentValidation.DependencyInjectionExtensions
+// MediatR + FluentValidation
+builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(Login).Assembly));
 builder.Services.AddValidatorsFromAssembly(typeof(SignupRequest).Assembly);
 
-// Infra (EF/Repos/Hasher/JWT)
+// Infrastructure (EF/Repos/Hasher/JWT)
 builder.Services.AddInfrastructure(builder.Configuration);
 
-// JWT bearer (for protected endpoints)
+// Concrete schedules service (controller uses this)
+builder.Services.AddScoped<ScheduleService>();
+
+// Auth (JWT)
 var key = Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"] ?? "dev-key-change-me");
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -72,20 +100,40 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-// CORS for RN/Expo (wide-open in dev; tighten in prod)
-builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
-    p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
+// CORS (dev)
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
 
-// In dev, Swagger on; you can keep it always-on while building
+// Swagger
 app.UseSwagger();
 app.UseSwaggerUI();
 
-app.UseHttpsRedirection();     // ok with cloudflared; client is https at the edge
+app.UseHttpsRedirection();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
 app.Run();
+
+#region JSON Converters
+file sealed class DateOnlyJsonConverter : JsonConverter<DateOnly>
+{
+    private const string Format = "yyyy-MM-dd";
+    public override DateOnly Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => DateOnly.Parse(reader.GetString()!);
+    public override void Write(Utf8JsonWriter writer, DateOnly value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.ToString(Format));
+}
+
+file sealed class TimeOnlyJsonConverter : JsonConverter<TimeOnly>
+{
+    private const string Format = "HH:mm:ss";
+    public override TimeOnly Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => TimeOnly.Parse(reader.GetString()!);
+    public override void Write(Utf8JsonWriter writer, TimeOnly value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.ToString(Format));
+}
+#endregion
