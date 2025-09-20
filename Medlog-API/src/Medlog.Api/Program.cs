@@ -78,6 +78,22 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
 
 var app = builder.Build();
 
+app.UseExceptionHandler(cfg =>
+{
+    cfg.Run(async ctx =>
+    {
+        var feature = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
+        if (feature?.Error is UnauthorizedAccessException)
+        {
+            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await ctx.Response.WriteAsJsonAsync(new { error = "Invalid credentials." });
+            return;
+        }
+        throw feature!.Error;
+    });
+});
+
+
 // In dev, Swagger on; you can keep it always-on while building
 app.UseSwagger();
 app.UseSwaggerUI();
