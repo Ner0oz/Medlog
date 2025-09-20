@@ -1,18 +1,12 @@
 import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  Image,
-  TextInput,
-  TouchableOpacity,
-  Dimensions,
-  StyleSheet,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
+  View, Text, Image, TextInput, TouchableOpacity, Dimensions,
+  StyleSheet, KeyboardAvoidingView, Platform, Alert, ActivityIndicator
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { api } from '../services/api';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -22,22 +16,30 @@ export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleLogin = () => {
-    const validEmail = 'email@gmail.com';
-    const validPass = '12345';
+  const handleLogin = async () => {
+    setErr('');
+    if (!email.trim() || !password) {
+      setErr('الرجاء إدخال البريد وكلمة السر.');
+      return;
+    }
+    try {
+      setLoading(true);
+      // POST /auth/login
+      const { data } = await api.post('/auth/login', { email: email.trim(), password });
+      // بعض الـ APIs ترجع { token: "..." } أو نص؛ غطّينا الحالتين:
+      const token = data?.token ?? (typeof data === 'string' ? data : null);
+      if (!token) throw new Error('لم يتم استلام رمز الدخول.');
 
-    const ok =
-      email.trim().toLowerCase() === validEmail &&
-      password === validPass;
-
-    if (ok) {
-      setErr('');
-      router.replace('/home'); // نجاح → لا رجعة للّوجن
-    } else {
-      setErr('الإيميل أو كلمة المرور غير صحيحة.');
-      // تقدر تستخدم Alert بدل النص تحت:
-      // Alert.alert('خطأ في تسجيل الدخول', 'الإيميل أو كلمة المرور غير صحيحة.');
+      await AsyncStorage.setItem('auth_token', String(token));
+      router.replace('/home');
+    } catch (e) {
+      const msg = e?.response?.data || e?.message || 'فشل تسجيل الدخول.';
+      setErr(typeof msg === 'string' ? msg : 'فشل تسجيل الدخول.');
+      // Alert.alert('خطأ', errMsg);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -118,8 +120,13 @@ export default function LoginScreen() {
         {err ? <Text style={styles.errorText}>{err}</Text> : null}
 
         {/* Login Button */}
-        <TouchableOpacity style={styles.primaryBtn} onPress={handleLogin} activeOpacity={0.85}>
-          <Text style={styles.primaryBtnText}>تسجيل الدخول</Text>
+        <TouchableOpacity
+          style={[styles.primaryBtn, loading && { opacity: 0.7 }]}
+          onPress={handleLogin}
+          activeOpacity={0.85}
+          disabled={loading}
+        >
+          {loading ? <ActivityIndicator /> : <Text style={styles.primaryBtnText}>تسجيل الدخول</Text>}
         </TouchableOpacity>
 
         {/* Create account */}
@@ -130,9 +137,6 @@ export default function LoginScreen() {
           </TouchableOpacity>
         </View>
       </View>
-
-      {/* Bottom indicator (اختياري) */}
-      {/* <View style={styles.homeIndicator} /> */}
     </KeyboardAvoidingView>
   );
 }
@@ -280,14 +284,4 @@ const styles = StyleSheet.create({
     marginTop: scale(8),
     textAlign: 'right',
   },
-
-  // homeIndicator: {
-  //   position: 'absolute',
-  //   bottom: scale(8),
-  //   alignSelf: 'center',
-  //   width: scale(140),
-  //   height: scale(5),
-  //   borderRadius: scale(3),
-  //   backgroundColor: '#D1D5DB'
-  // },
 });

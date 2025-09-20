@@ -1,5 +1,5 @@
-// import WelcomeScreen from "../screens/WelcomeScreen";
-// export default WelcomeScreen;
+import WelcomeScreen from "../screens/WelcomeScreen";
+export default WelcomeScreen;
 
 
 
@@ -13,16 +13,16 @@
 // export default function Index(){ return <ServicesScreen />; }
 
 // app/index.js
-import React from 'react';
-import { Stack } from 'expo-router';
-import ServicesScreen from '../screens/ServicesScreen';
+// import React from 'react';
+// import { Stack } from 'expo-router';
+// import ServicesScreen from '../screens/ServicesScreen';
 
-export default function Index() {
-  return (
-    <>
-      <Stack.Screen options={{ headerShown: false }} />
-      <ServicesScreen />
-    </>
-  );
-}
+// export default function Index() {
+//   return (
+//     <>
+//       <Stack.Screen options={{ headerShown: false }} />
+//       <ServicesScreen />
+//     </>
+//   );
+// }
 
