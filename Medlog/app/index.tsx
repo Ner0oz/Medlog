@@ -1,10 +1,10 @@
-// import WelcomeScreen from "../screens/WelcomeScreen";
-// export default WelcomeScreen;
-import DrugCalendarScreen from "../screens/DrugCalendarScreen";
+import WelcomeScreen from "../screens/WelcomeScreen";
+export default WelcomeScreen;
+// import DrugCalendarScreen from "../screens/DrugCalendarScreen";
 
-export default function Page() {
-  return <DrugCalendarScreen />;
-}
+// export default function Page() {
+//   return <DrugCalendarScreen />;
+// }
 
 
 
@@ -30,4 +30,11 @@ export default function Page() {
 //     </>
 //   );
 // }
+
+// import ServicesScreen from "../screens/ServicesScreen";
+// export default function Page() {
+//   return <ServicesScreen/>;
+// }
+
+
 

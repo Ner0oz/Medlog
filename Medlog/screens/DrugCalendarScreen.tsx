@@ -11,12 +11,19 @@ import {
   Alert,
   Modal,
   Platform,
+  Dimensions,
+  I18nManager,
 } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import DateTimePicker, {
   DateTimePickerEvent,
   DateTimePickerAndroid,
 } from '@react-native-community/datetimepicker';
+import { useRouter } from 'expo-router';
+
+const { width } = Dimensions.get('window');
+const guidelineBaseWidth = 375;
+const scale = (size: number) => (width / guidelineBaseWidth) * size;
 
 const MED_ICONS = ['pill','needle','medical-bag','hospital-box','stethoscope'] as const;
 type MedIconName = typeof MED_ICONS[number];
@@ -38,6 +45,8 @@ function formatTime12(date: Date) {
 }
 
 export default function DrugCalendarScreen() {
+  const router = useRouter();
+
   // يبدأ على الشهر الحالي
   const [anchor, setAnchor] = React.useState(() => startOfMonth(new Date()));
 
@@ -152,6 +161,28 @@ export default function DrugCalendarScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
+      {/* ╭── الدوائر الزخرفية (خلفية) ───────────────────────╮ */}
+      <View style={styles.topCircleBig} />
+      <View style={styles.topCircleSmall} />
+      <View style={styles.bottomCircleBig} />
+      <View style={styles.bottomCircleSmall} />
+      {/* ╰──────────────────────────────────────────────────╯ */}
+
+      {/* هيدر الرجوع */}
+      <View style={styles.backHeader}>
+        <Pressable onPress={() => router.replace("/services")} style={styles.backBtn} hitSlop={8}>
+  <View style={styles.backRow}>
+    <Text style={styles.backText}>الرجوع</Text>
+    <Ionicons
+      name="chevron-forward-outline"
+      size={scale(20)}
+      color="#007AC2"
+      style={{ marginStart: scale(6) }}
+    />
+  </View>
+</Pressable>
+      </View>
+
       <ScrollView contentContainerStyle={styles.pageContent} showsVerticalScrollIndicator={false}>
         {/* شريط الأشهر */}
         <View style={styles.topBar}>
@@ -345,7 +376,18 @@ export default function DrugCalendarScreen() {
 /* ========= أنماط ========= */
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#fff' },
-  pageContent: { paddingHorizontal: 12, paddingBottom: 24, backgroundColor: '#fff', alignItems: 'center' },
+
+  // هيدر الرجوع (أعلى الشاشة)
+  backHeader: {
+    paddingHorizontal: scale(12),
+    paddingTop: scale(6),
+    alignItems: 'flex-end',
+  },
+  backBtn: { paddingVertical: scale(6), paddingHorizontal: scale(6), borderRadius: scale(12) },
+  backRow: { flexDirection: 'row-reverse', alignItems: 'center' },
+  backText: { fontSize: scale(16), fontWeight: '600', color: '#007AC2' },
+
+  pageContent: { paddingHorizontal: 12, paddingBottom: 24, backgroundColor: 'transparent', alignItems: 'center' },
 
   topBar: { height: 56, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', alignSelf: 'stretch' },
   monthsBar: { paddingVertical: 3, paddingHorizontal: 2, marginBottom: 0, backgroundColor: '#F7F9FC', borderRadius: 12, flexGrow: 1 },
@@ -433,4 +475,45 @@ const styles = StyleSheet.create({
   modalBtnPrimary: { marginLeft: 8, backgroundColor: '#1D4ED8' },
   modalBtnSecondaryText: { color: '#111827', fontWeight: '700' },
   modalBtnPrimaryText: { color: '#fff', fontWeight: '700' },
+
+  /* ╭── الدوائر الزخرفية ──────────────────────────────╮ */
+  topCircleBig: {
+    position: 'absolute',
+    top: -scale(90),
+    left: -scale(140),
+    width: scale(240),
+    height: scale(240),
+    borderRadius: scale(120),
+    backgroundColor: '#007AC2',
+  },
+  topCircleSmall: {
+    position: 'absolute',
+    top: -scale(120),
+    left: scale(20),
+    width: scale(200),
+    height: scale(200),
+    borderRadius: scale(100),
+    backgroundColor: '#007bc287',
+    opacity: 0.9,
+  },
+  bottomCircleBig: {
+    position: 'absolute',
+    right: -scale(20),
+    bottom: -scale(150),
+    width: scale(200),
+    height: scale(200),
+    borderRadius: scale(100),
+    backgroundColor: '#007bc287',
+    opacity: 0.9,
+  },
+  bottomCircleSmall: {
+    position: 'absolute',
+    right: -scale(90),
+    bottom: -scale(90),
+    width: scale(180),
+    height: scale(180),
+    borderRadius: scale(90),
+    backgroundColor: '#007AC2',
+  },
+  /* ╰──────────────────────────────────────────────────╯ */
 });
