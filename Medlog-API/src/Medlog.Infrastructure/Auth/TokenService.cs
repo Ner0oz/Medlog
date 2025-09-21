@@ -1,7 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;                    // <-- needed for ClaimTypes
 using System.Text;
-using Medlog.Application.Auth;
+using Medlog.Domain.Abstractions.Security;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 
