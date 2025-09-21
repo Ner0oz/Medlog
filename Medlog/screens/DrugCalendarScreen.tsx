@@ -280,7 +280,7 @@ export default function DrugCalendarScreen() {
             </View>
 
             <View style={styles.doseBox}>
-              <Text style={styles.formLabelBlue}>عدد جرعات الدواء تأخذه؟</Text>
+              <Text style={styles.formLabelBlue}>عدد جرعات الدواء</Text>
               <View style={styles.doseControl}>
                 <Pressable onPress={decDose} style={styles.circleBtn}><Text style={styles.circleBtnText}>−</Text></Pressable>
                 <Text style={styles.doseValue}>{doseCount}</Text>
@@ -386,13 +386,13 @@ const styles = StyleSheet.create({
   addBox: { marginTop: 8, alignSelf: 'stretch', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, padding: 10 },
 
   // ✅ توحيد المحاذاة عشان العنصرين يكونون على نفس الصف ومن الأعلى
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
 
   formLabelBlue: { fontSize: 14, color: '#007AC2', fontWeight: '700', textAlign: 'right', writingDirection: 'rtl', marginBottom: 6 },
   pillInput: { height: 42, borderRadius: 21, borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#FFFFFF', paddingHorizontal: 14, fontSize: 14, color: '#111827' },
 
-  nameBox: { flex: 1.2 },
-  doseBox: { flex: 0.8 },
+  nameBox: { flex: 1 },
+  doseBox: { flex: 0.6 },
 
   doseControl: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 42, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 21, paddingHorizontal: 8 },
   circleBtn: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE' },
