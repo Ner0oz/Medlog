@@ -35,16 +35,14 @@ type Member = {
   img: any;
 };
 
-export default function Homescreen() {
-  // Load initial language once (device default)
+export default function HomeScreen() {
   const [lang] = useState<"en" | "ar">(getInitialLang());
-
-  // Apply it to i18n on mount
   useEffect(() => {
     setLocale(lang);
   }, [lang]);
 
   const isRTL = lang === "ar";
+  const [takenIds, setTakenIds] = useState<string[]>([]);
 
   const familyMembers: Member[] = useMemo(
     () => [
@@ -61,22 +59,22 @@ export default function Homescreen() {
     () => [
       {
         id: "1",
-        title: "Vitamin B",
-        subtitle: "Tablets (50 mg)",
+        title: lang === "ar" ? "فيتامين ب" : "Vitamin B",
+        subtitle: lang === "ar" ? "أقراص (50 مجم)" : "Tablets (50 mg)",
         icon: PILL,
         time: lang === "ar" ? "٨:٠٠ صباحًا" : "8:00 AM",
       },
       {
         id: "2",
         title: "Sorolin",
-        subtitle: "Syrup (10 ml)",
+        subtitle: lang === "ar" ? "شراب (10 مل)" : "Syrup (10 ml)",
         icon: SYRUP,
         time: lang === "ar" ? "٩:٣٠ صباحًا" : "9:30 AM",
       },
       {
         id: "3",
         title: "Deklofenac",
-        subtitle: "Needle (75 mg/3 ml)",
+        subtitle: lang === "ar" ? "إبرة (75 مجم/3 مل)" : "Needle (75 mg/3 ml)",
         icon: NEEDLE,
         time: lang === "ar" ? "١٠:٠٠ صباحًا" : "10:00 AM",
       },
@@ -94,6 +92,7 @@ export default function Homescreen() {
   }, [lang]);
 
   const handleTaken = (item: Reminder) => {
+    setTakenIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
     console.log("Marked as taken:", item.title);
   };
 
@@ -110,8 +109,12 @@ export default function Homescreen() {
           style={styles.headerBg}
           imageStyle={styles.headerBgImage}
         >
+          <View style={styles.headerOverlay} />
           <View
-            style={[styles.headerContent, { flexDirection: isRTL ? "row-reverse" : "row" }]}
+            style={[
+              styles.headerContent,
+              { flexDirection: isRTL ? "row-reverse" : "row" },
+            ]}
           >
             <Image source={AVATAR} style={styles.profileImage} />
             <View style={{ marginStart: isRTL ? 0 : 10, marginEnd: isRTL ? 10 : 0 }}>
@@ -138,7 +141,7 @@ export default function Homescreen() {
                 <View
                   style={[
                     styles.familyAvatarWrap,
-                    index === 2 && styles.familyAvatarActive,
+                    index === 0 && styles.familyAvatarActive,
                   ]}
                 >
                   <Image source={item.img} style={styles.familyAvatar} />
@@ -151,7 +154,7 @@ export default function Homescreen() {
           />
         </View>
 
-        {/* Today’s Reminders */}
+        {/* Title */}
         <View
           style={[
             styles.sectionHeader,
@@ -161,50 +164,65 @@ export default function Homescreen() {
           <Text style={styles.sectionTitle}>{t("todays_reminders")}</Text>
         </View>
 
+        {/* Cards */}
         <ScrollView
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
+          contentContainerStyle={{
+            paddingHorizontal: 16,
+            paddingBottom: 24,
+            alignItems: "center",
+          }}
           showsVerticalScrollIndicator={false}
         >
-          {reminders.map((r) => (
+          {reminders.map((r, idx) => (
             <View
               key={r.id}
               style={[
-                styles.card,
-                { flexDirection: isRTL ? "row-reverse" : "row" },
+                styles.rxCard,
+                { marginTop: idx === 0 ? 0 : 16 },
               ]}
             >
-              <View
-                style={[
-                  styles.cardLeft,
-                  {
-                    marginStart: isRTL ? 12 : 6,
-                    marginEnd: isRTL ? 6 : 12,
-                  },
-                ]}
-              >
-                <Image source={r.icon} style={styles.medicineIcon} />
-              </View>
+              {/* الصف العلوي: أيقونة يسار + (اسم + وصف) يمين */}
+              <View style={styles.rxTopRow}>
+                <View style={styles.rxIconWrap}>
+                  <Image source={r.icon} style={styles.rxIcon} />
+                </View>
 
-              <View style={styles.cardMiddle}>
-                <Text style={styles.medTitle}>{r.title}</Text>
-                <Text style={styles.medSubtitle}>{r.subtitle}</Text>
-                <Text style={styles.medTime}>{r.time}</Text>
-              </View>
-
-              <View
-                style={[
-                  styles.cardRight,
-                  {
-                    marginStart: isRTL ? 6 : 12,
-                    marginEnd: isRTL ? 12 : 6,
-                  },
-                ]}
-              >
-                <TouchableOpacity
-                  style={styles.takeBtn}
-                  onPress={() => handleTaken(r)}
+                <View
+                  style={[
+                    styles.rxTexts,
+                    { alignItems: isRTL ? "flex-end" : "flex-start" },
+                  ]}
                 >
-                  <Text style={styles.takeBtnText}>{t("taken")}</Text>
+                  <Text style={styles.rxTitle} numberOfLines={1}>
+                    {r.title}
+                  </Text>
+                  <Text style={styles.rxSubtitle} numberOfLines={1}>
+                    {r.subtitle}
+                  </Text>
+                </View>
+              </View>
+
+              {/* الفاصل */}
+              <View style={styles.rxDivider} />
+
+              {/* الصف السفلي: الوقت + الزر */}
+              <View style={styles.rxBottomRow}>
+                <Text style={styles.rxTime}>{r.time}</Text>
+
+                <TouchableOpacity
+                  style={[
+                    styles.rxTakeBtn,
+                    takenIds?.includes?.(r.id) && styles.rxTakeBtnDone,
+                  ]}
+                  onPress={() => handleTaken(r)}
+                  disabled={takenIds?.includes?.(r.id)}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                >
+                  <Text style={styles.rxTakeBtnText} numberOfLines={1} allowFontScaling={false}>
+                    {takenIds?.includes?.(r.id)
+                      ? (lang === "ar" ? "✓ تم الأخذ" : "✓ Taken")
+                      : t("taken")}
+                  </Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -216,6 +234,7 @@ export default function Homescreen() {
 }
 
 const CARD_RADIUS = 16;
+
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#0f0f10" },
   container: { flex: 1, backgroundColor: "#f7f8fa" },
@@ -223,10 +242,13 @@ const styles = StyleSheet.create({
   // Header
   headerBg: { height: 180, justifyContent: "flex-end" },
   headerBgImage: { resizeMode: "cover" },
+  headerOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.25)",
+  },
   headerContent: {
     alignItems: "center",
     padding: 16,
-    backgroundColor: "rgba(0,0,0,0.25)",
   },
   profileImage: {
     width: 56,
@@ -260,32 +282,84 @@ const styles = StyleSheet.create({
   sectionHeader: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
   sectionTitle: { fontSize: 18, fontWeight: "700", color: "#1f2937" },
 
-  // Reminder card
-  card: {
+  // ===== Card exact spec (327×148) =====
+  rxCard: {
+    width: 327,
+    height: 148,
     backgroundColor: "#fff",
     borderRadius: CARD_RADIUS,
-    padding: 12,
-    marginTop: 12,
+    borderWidth: 1,
+    borderColor: "#e4e4e7",
     shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
-    alignItems: "center",
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 12,
   },
-  cardLeft: {},
-  medicineIcon: { width: 44, height: 44, borderRadius: 10 },
-  cardMiddle: { flex: 1, paddingHorizontal: 8 },
-  medTitle: { fontSize: 16, fontWeight: "700", color: "#111827" },
-  medSubtitle: { fontSize: 12, color: "#6b7280", marginTop: 2, marginBottom: 8 },
-  medTime: { fontSize: 13, color: "#111827" },
-  cardRight: {},
 
-  takeBtn: {
-    backgroundColor: "#0a84ff",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
+  // Top row: icon + texts
+  rxTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
   },
-  takeBtnText: { color: "#fff", fontWeight: "700", fontSize: 13 },
+  rxIconWrap: {
+    width: 72,
+    height: 72,
+    borderRadius: 12,
+    backgroundColor: "#f3f4f6",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rxIcon: { width: 72, height: 72, borderRadius: 12, resizeMode: "cover" },
+  rxTexts: { flex: 1 },
+  rxTitle: { fontSize: 18, fontWeight: "700", color: "#111827" },
+  rxSubtitle: { fontSize: 12, color: "#0a84ff", marginTop: 6 },
+
+  // Divider
+  rxDivider: {
+    height: 1,
+    backgroundColor: "#e4e4e7",
+    marginTop: 10,
+    marginBottom: 10,
+  },
+
+  // Bottom row: time + button
+  rxBottomRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    minHeight: 36,
+  },
+
+  rxTime: {
+    fontSize: 16,
+    color: "#111827",
+    fontWeight: "700",
+  },
+
+  rxTakeBtn: {
+    height: 36,
+    minWidth: 96,
+    paddingHorizontal: 16,
+    backgroundColor: "#0a84ff",
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "center",
+    flexShrink: 0,
+  },
+  rxTakeBtnDone: {
+    backgroundColor: "#22c55e",
+  },
+  rxTakeBtnText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#fff",
+    includeFontPadding: false,
+    textAlignVertical: "center",
+  },
 });

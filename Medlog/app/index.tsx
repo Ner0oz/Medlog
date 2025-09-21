@@ -1,5 +1,10 @@
-import WelcomeScreen from "../screens/WelcomeScreen";
-export default WelcomeScreen;
+// import WelcomeScreen from "../screens/WelcomeScreen";
+// export default WelcomeScreen;
+import DrugCalendarScreen from "../screens/DrugCalendarScreen";
+
+export default function Page() {
+  return <DrugCalendarScreen />;
+}
 
 
 
