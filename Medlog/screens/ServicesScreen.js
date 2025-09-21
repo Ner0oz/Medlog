@@ -5,28 +5,32 @@ import {
   I18nManager, ScrollView, Image
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router'; // ⬅️ جديد
 
 export default function ServicesScreen() {
+  const router = useRouter(); // ⬅️ جديد
+
   const items = [
-    { label: 'إدارة الأدوية',           icon: { lib: 'MaterialCommunityIcons', name: 'pill' } },
-    { label: 'إدارة التابعين',          icon: { lib: 'Ionicons',               name: 'people' } },
-    { label: 'إدارة المؤشرات الحيوية',  icon: { lib: 'MaterialCommunityIcons', name: 'heart-pulse' } },
-    { label: 'السجل الطبي الشامل',      icon: { lib: 'MaterialCommunityIcons', name: 'clipboard-text' } },
+    { label: 'إدارة الأدوية',           icon: { lib: 'MaterialCommunityIcons', name: 'pill' },   onPress: () => router.push('/drug-calendar') },
+    { label: 'إدارة التابعين',          icon: { lib: 'Ionicons',               name: 'people' }, onPress: () => {} },
+    { label: 'إدارة المؤشرات الحيوية',  icon: { lib: 'MaterialCommunityIcons', name: 'heart-pulse' }, onPress: () => {} },
+    { label: 'السجل الطبي الشامل',      icon: { lib: 'MaterialCommunityIcons', name: 'clipboard-text' }, onPress: () => {} },
   ];
 
   return (
     <View style={styles.screen}>
-      {/* ✅ توب بار ثابت */}
-      <TopBar name="حسن" onSupportPress={() => { /* TODO: افتح شاشة الدعم */ }} />
+      <TopBar name="حسن" onSupportPress={() => {}} />
       <View style={styles.bottomCircleBig} />
       <View style={styles.bottomCircleSmall} />
-      {/* المحتوى القابل للتمرير */}
-      <ScrollView
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-      >
+
+      <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
         {items.map((it, idx) => (
-          <ServiceCardLarge key={idx} label={it.label} icon={it.icon} />
+          <ServiceCardLarge
+            key={idx}
+            label={it.label}
+            icon={it.icon}
+            onPress={it.onPress}  // ⬅️ مهم
+          />
         ))}
         <View style={{ height: scale(24) }} />
       </ScrollView>
@@ -37,33 +41,21 @@ export default function ServicesScreen() {
 function TopBar({ name = 'حسن', onSupportPress }) {
   return (
     <View style={styles.topBar}>
-      {/* دوائر الديكور داخل البار */}
       <View style={styles.topCircleBig} />
-      {/* <View style={styles.topCircleSmall} /> */}
-
-
-      {/* أيقونة الدعم الفني - يسار */}
       <TouchableOpacity onPress={onSupportPress} style={styles.supportBtn} activeOpacity={0.8}>
         <Ionicons name="headset-outline" size={22} color="#073B5B" />
       </TouchableOpacity>
-
-      {/* التحية */}
       <View style={styles.greetingWrap}>
         <Text style={styles.greeting}>
           مرحباً {name} <Text>👋</Text>
         </Text>
       </View>
-
-      {/* الصورة يمين */}
-      <Image
-        source={require('../assets/images/avatar.png')} // عدّل الامتداد/المسار إذا لزم
-        style={styles.avatar}
-      />
+      <Image source={require('../assets/images/avatar.png')} style={styles.avatar} />
     </View>
   );
 }
 
-function ServiceCardLarge({ label, icon }) {
+function ServiceCardLarge({ label, icon, onPress }) { // ⬅️ استقبل onPress
   const IconComp =
     icon.lib === 'Ionicons' ? Ionicons :
     icon.lib === 'MaterialCommunityIcons' ? MaterialCommunityIcons :
@@ -72,13 +64,11 @@ function ServiceCardLarge({ label, icon }) {
   return (
     <View style={styles.cardShadowOuter}>
       <View style={styles.cardShadowInner}>
-        <TouchableOpacity activeOpacity={0.85} style={styles.card}>
-          {/* الأيقونة داخل دائرة 48×48 */}
+        <TouchableOpacity activeOpacity={0.85} style={styles.card} onPress={onPress}>
           <View style={styles.iconCircle}>
             <IconComp name={icon.name} size={24} color="#FFFFFF" />
           </View>
 
-          {/* العنوان والوصف تحت الأيقونة (عمودي) */}
           <View style={styles.textBlock}>
             <Text style={styles.title} numberOfLines={1}>{label}</Text>
             <Text style={styles.subtitle} numberOfLines={2}>
@@ -86,9 +76,8 @@ function ServiceCardLarge({ label, icon }) {
             </Text>
           </View>
 
-          {/* زر يمين وتحت */}
           <View style={styles.ctaRow}>
-            <TouchableOpacity style={styles.primaryBtn} activeOpacity={0.9}>
+            <TouchableOpacity style={styles.primaryBtn} activeOpacity={0.9} onPress={onPress}>
               <Text style={styles.primaryBtnText}>تفاصيل الخدمة</Text>
             </TouchableOpacity>
           </View>
@@ -292,4 +281,3 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 });
-  

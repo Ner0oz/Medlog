@@ -170,8 +170,8 @@ export default function DrugCalendarScreen() {
 
       {/* هيدر الرجوع */}
       <View style={styles.backHeader}>
-        <Pressable onPress={() => router.replace("/services")} style={styles.backBtn} hitSlop={8}>
-  <View style={styles.backRow}>
+      <Pressable onPress={() => router.replace('/services')} style={styles.backBtn} hitSlop={8}>
+    <View style={styles.backRow}>
     <Text style={styles.backText}>الرجوع</Text>
     <Ionicons
       name="chevron-forward-outline"
