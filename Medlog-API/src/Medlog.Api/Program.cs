@@ -9,33 +9,29 @@ using Microsoft.OpenApi.Models;
 
 using Medlog.Infrastructure;
 using Medlog.Infrastructure.Schedules;
+using Medlog.Domain.Abstractions.Security;
+using Medlog.Infrastructure.Security;
 using Medlog.Application.Auth.Commands;         // MediatR scan anchor
 using Medlog.Application.Auth.DTOs;            // Validators scan anchor
 using Medlog.Application.Interactions.Queries; // If used elsewhere
 
-// ──────────────────────────────────────────────────────────────────────────────
-// 0) Host + logging
-// ──────────────────────────────────────────────────────────────────────────────
 Console.WriteLine("▶ 0. Creating builder");
 var builder = WebApplication.CreateBuilder(args);
 
-// Replace ConfigureLogging with builder.Logging
+// Console logging (recommended style for .NET 8/9)
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 builder.Logging.SetMinimumLevel(LogLevel.Information);
 
-
 // Optional local overrides
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
 
-// ──────────────────────────────────────────────────────────────────────────────
-// 1) MVC / JSON
-// ──────────────────────────────────────────────────────────────────────────────
+// ── MVC / JSON ────────────────────────────────────────────────────────────────
 Console.WriteLine("▶ 1. Add controllers + JSON options");
 builder.Services.AddControllers()
     .AddJsonOptions(o =>
     {
-        // .NET 8/9 handles DateOnly/TimeOnly out of the box
+        // .NET 8/9 handles DateOnly/TimeOnly by default
         o.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
     });
 
@@ -44,18 +40,17 @@ builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
 });
 
-// ──────────────────────────────────────────────────────────────────────────────
-// 2) Swagger (with DateOnly/TimeOnly schema hints + JWT button)
-// ──────────────────────────────────────────────────────────────────────────────
+// ── Swagger ───────────────────────────────────────────────────────────────────
 Console.WriteLine("▶ 2. Add Swagger");
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
     c.SwaggerDoc("v1", new OpenApiInfo { Title = "Medlog API", Version = "v1" });
 
-    c.MapType<DateOnly>(() => new Microsoft.OpenApi.Models.OpenApiSchema { Type = "string", Format = "date" });
-    c.MapType<TimeOnly>(() => new Microsoft.OpenApi.Models.OpenApiSchema { Type = "string", Format = "time" });
+    c.MapType<DateOnly>(() => new OpenApiSchema { Type = "string", Format = "date" });
+    c.MapType<TimeOnly>(() => new OpenApiSchema { Type = "string", Format = "time" });
 
+    // JWT authorize button
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Description = "Paste JWT here (without the word 'Bearer').",
@@ -68,32 +63,28 @@ builder.Services.AddSwaggerGen(c =>
     c.AddSecurityRequirement(new OpenApiSecurityRequirement
     {
         {
-            new OpenApiSecurityScheme { Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" } },
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
+            },
             Array.Empty<string>()
         }
     });
 });
 
-// ──────────────────────────────────────────────────────────────────────────────
-// 3) MediatR + FluentValidation
-// ──────────────────────────────────────────────────────────────────────────────
+// ── MediatR + FluentValidation ────────────────────────────────────────────────
 Console.WriteLine("▶ 3. Add MediatR + FluentValidation");
 builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(Login).Assembly));
 builder.Services.AddValidatorsFromAssembly(typeof(SignupRequest).Assembly);
 
-// ──────────────────────────────────────────────────────────────────────────────
-// 4) Infrastructure (EF/Repos/Hasher/JWT implementations)
-//    If startup "hangs", it’s usually inside this call (DB/migrations).
-// ──────────────────────────────────────────────────────────────────────────────
+// ── Infrastructure (EF/Repos/Hasher/JWT implementations) ─────────────────────
 Console.WriteLine("▶ 4. Add Infrastructure");
 builder.Services.AddInfrastructure(builder.Configuration);
-
+builder.Services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
 // Concrete schedules service (controller uses this)
 builder.Services.AddScoped<ScheduleService>();
 
-// ──────────────────────────────────────────────────────────────────────────────
-// 5) Auth (JWT)
-// ──────────────────────────────────────────────────────────────────────────────
+// ── Auth (JWT) ────────────────────────────────────────────────────────────────
 Console.WriteLine("▶ 5. Configure JWT AuthN");
 var key = Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"] ?? "dev-key-change-me");
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -112,37 +103,31 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 // CORS (dev; loosen as needed)
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 
-// ──────────────────────────────────────────────────────────────────────────────
-// 6) Build
-// ──────────────────────────────────────────────────────────────────────────────
 Console.WriteLine("▶ 6. Build app");
 var app = builder.Build();
 
-// ──────────────────────────────────────────────────────────────────────────────
-// 7) Global exception handling (maps UnauthorizedAccessException → 401 JSON)
-// ──────────────────────────────────────────────────────────────────────────────
+// ── Exceptions → map UnauthorizedAccessException to 401 JSON ─────────────────
 Console.WriteLine("▶ 7. Configure middleware");
 app.UseExceptionHandler(cfg =>
 {
     cfg.Run(async ctx =>
     {
         var feature = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
-        if (feature?.Error is UnauthorizedAccessException)
+        var ex = feature?.Error;
+
+        if (ex is UnauthorizedAccessException uae)
         {
+            // Console only: which branch failed (safe to log on server)
+            Console.WriteLine($"AUTH 401: reason={uae.Message}");
+
             ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
             await ctx.Response.WriteAsJsonAsync(new { error = "Invalid credentials." });
-            return; // DO NOT rethrow here
+            return; // don't rethrow
         }
-
-        // Optionally return ProblemDetails for other errors (otherwise .NET default handler will apply)
-        // ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
-        // await ctx.Response.WriteAsJsonAsync(new { error = "Server error" });
     });
 });
 
-// ──────────────────────────────────────────────────────────────────────────────
-// 8) Swagger, HTTPS, CORS, AuthZ
-// ──────────────────────────────────────────────────────────────────────────────
+// ── Pipeline ─────────────────────────────────────────────────────────────────
 app.UseSwagger();
 app.UseSwaggerUI();
 
@@ -151,9 +136,6 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// ──────────────────────────────────────────────────────────────────────────────
-// 9) Map endpoints & run
-// ──────────────────────────────────────────────────────────────────────────────
 Console.WriteLine("▶ 8. Map controllers");
 app.MapControllers();
 
