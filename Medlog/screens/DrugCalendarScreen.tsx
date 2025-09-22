@@ -515,5 +515,4 @@ const styles = StyleSheet.create({
     borderRadius: scale(90),
     backgroundColor: '#007AC2',
   },
-  /* ╰──────────────────────────────────────────────────╯ */
 });
