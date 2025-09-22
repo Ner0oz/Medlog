@@ -18,30 +18,56 @@ export default function LoginScreen() {
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const handleLogin = async () => {
-    setErr('');
-    if (!email.trim() || !password) {
-      setErr('الرجاء إدخال البريد وكلمة السر.');
-      return;
-    }
-    try {
-      setLoading(true);
-      // POST /auth/login
-      const { data } = await api.post('/auth/login', { email: email.trim(), password });
-      // بعض الـ APIs ترجع { token: "..." } أو نص؛ غطّينا الحالتين:
-      const token = data?.token ?? (typeof data === 'string' ? data : null);
-      if (!token) throw new Error('لم يتم استلام رمز الدخول.');
+const handleLogin = async () => {
+  setErr('');
+  if (!email.trim() || !password) {
+    setErr('الرجاء إدخال البريد وكلمة السر.');
+    return;
+  }
 
-      await AsyncStorage.setItem('auth_token', String(token));
-      router.replace('/home');
-    } catch (e) {
-      const msg = e?.response?.data || e?.message || 'فشل تسجيل الدخول.';
-      setErr(typeof msg === 'string' ? msg : 'فشل تسجيل الدخول.');
-      // Alert.alert('خطأ', errMsg);
-    } finally {
-      setLoading(false);
+  try {
+    setLoading(true);
+
+    // ✅ most backends here use /api/v1/auth/login
+    const { data } = await api.post('/auth/login', {
+      email: email.trim(),
+      password,
+    });
+
+    // ✅ pull token from common shapes (our API uses accessToken)
+    const token =
+      data?.accessToken ??
+      data?.jwt ??
+      data?.token ??
+      data?.result?.accessToken ??
+      null;
+
+    if (!token) {
+      // helpful debug so you can see the response shape in dev
+      console.log('Login response had no token. Body:', data);
+      throw new Error('لم يتم استلام رمز الدخول.');
     }
-  };
+
+    // persist + set default auth header for next calls
+    await AsyncStorage.multiSet([
+      ['auth_token', String(token)],
+      ['auth_user', JSON.stringify(data?.user ?? null)],
+    ]);
+    api.defaults.headers.common.Authorization = `Bearer ${token}`;
+
+    router.replace('/home');
+  } catch (e: any) {
+    const msg =
+      e?.response?.data?.error ||
+      e?.response?.data?.message ||
+      e?.message ||
+      'فشل تسجيل الدخول.';
+    setErr(typeof msg === 'string' ? msg : 'فشل تسجيل الدخول.');
+  } finally {
+    setLoading(false);
+  }
+};
+
 
   return (
     <KeyboardAvoidingView
@@ -144,7 +170,7 @@ export default function LoginScreen() {
 /* ===== Styles ===== */
 const { width } = Dimensions.get('window');
 const BASE = 375;
-const scale = (n) => (width / BASE) * n;
+const scale = (n: number) => (width / BASE) * n;
 
 const styles = StyleSheet.create({
   /* Layout */
