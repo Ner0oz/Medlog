@@ -1,27 +1,33 @@
-using Medlog.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Medlog.Domain.Entities;
 
 namespace Medlog.Infrastructure.Persistence.Configurations;
 
 public sealed class ScheduleConfig : IEntityTypeConfiguration<Schedule>
 {
-    public void Configure(EntityTypeBuilder<Schedule> e)
+    public void Configure(EntityTypeBuilder<Schedule> b)
     {
-        e.ToTable("schedules");
-        e.HasKey(x => x.Id);
+        // اسم الجدول
+        b.ToTable("schedules");
 
-        e.Property(x => x.Id).HasColumnName("id");
-        e.Property(x => x.SubjectId).HasColumnName("subject_id");
-        e.Property(x => x.MedicationId).HasColumnName("medication_id");
-        e.Property(x => x.StartDate).HasColumnName("start_date");
-        e.Property(x => x.EndDate).HasColumnName("end_date");
-        e.Property(x => x.Timezone).HasColumnName("timezone");
-        e.Property(x => x.Active).HasColumnName("active");
-        e.Property(x => x.RuleJson).HasColumnName("rule_json");
-        e.Property(x => x.CreatedAt).HasColumnName("created_at");
-        e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+        // المفتاح
+        b.HasKey(x => x.Id);
 
-        e.HasIndex(x => new { x.SubjectId, x.Active });
+        // ثبّت أسماء الأعمدة بالحروف الصغيرة (بدون اقتباس)
+        b.Property(x => x.Id)           .HasColumnName("id");
+        b.Property(x => x.SubjectId)    .HasColumnName("subject_id");
+        b.Property(x => x.MedicationId) .HasColumnName("medication_id");
+        b.Property(x => x.StartDate)    .HasColumnName("start_date");
+        b.Property(x => x.EndDate)      .HasColumnName("end_date");
+        b.Property(x => x.Timezone)     .HasColumnName("timezone");
+        b.Property(x => x.Active)       .HasColumnName("active");
+        b.Property(x => x.CreatedAt)    .HasColumnName("created_at");
+        b.Property(x => x.UpdatedAt)    .HasColumnName("updated_at");
+
+        // jsonb
+        b.Property(x => x.RuleJson)
+         .HasColumnName("rule_json")
+         .HasColumnType("jsonb");
     }
 }

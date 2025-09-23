@@ -1,4 +1,5 @@
 namespace Medlog.Application.Schedules.DTOs;
+using System.Text.Json;
 
 public sealed record CreateScheduleRequest(
     Guid SubjectId,
@@ -6,7 +7,7 @@ public sealed record CreateScheduleRequest(
     DateOnly StartDate,
     DateOnly? EndDate,
     string Timezone,
-    object RuleJson
+    JsonDocument RuleJson
 );
 
 public sealed record ScheduleDto(
