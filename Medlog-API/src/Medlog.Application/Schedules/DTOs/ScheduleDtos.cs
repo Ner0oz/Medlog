@@ -1,3 +1,4 @@
+// src/Medlog.Application/Schedules/DTOs/ScheduleDtos.cs
 namespace Medlog.Application.Schedules.DTOs;
 using System.Text.Json;
 
@@ -7,7 +8,7 @@ public sealed record CreateScheduleRequest(
     DateOnly StartDate,
     DateOnly? EndDate,
     string Timezone,
-    JsonDocument RuleJson
+    JsonDocument? RuleJson
 );
 
 public sealed record ScheduleDto(
@@ -32,6 +33,18 @@ public sealed record DoseDto(
 );
 
 public sealed record UpdateDoseStatusRequest(
+    string Status,
+    string? Note
+);
+
+public sealed record QueryDosesRequest(
+    Guid SubjectId,
+    DateOnly From,
+    DateOnly To
+);
+
+public sealed record UpdateDoseStatusByBodyRequest(
+    Guid Id,
     string Status,
     string? Note
 );

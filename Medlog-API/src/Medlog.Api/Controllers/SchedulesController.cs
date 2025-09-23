@@ -14,20 +14,17 @@ public sealed class SchedulesController : ControllerBase
 {
     private readonly ScheduleService _svc;
 
-    public SchedulesController(ScheduleService svc)
-    {
-        _svc = svc;
-    }
+    public SchedulesController(ScheduleService svc) => _svc = svc;
 
     // POST /api/v1/schedules
+    // Body: CreateScheduleRequest (RuleJson = JsonDocument?)
     [HttpPost("schedules")]
     [Consumes("application/json")]
     public async Task<ActionResult<ScheduleDto>> Create(
         [FromBody] CreateScheduleRequest body,
         CancellationToken ct)
     {
-        // RuleJson يجب أن يكون JsonDocument وليس كائن مجهول
-        JsonDocument rule = body.RuleJson ?? JsonDocument.Parse("{}");
+        var rule = body.RuleJson ?? JsonDocument.Parse("{}");
 
         var id = await _svc.CreateAsync(
             body.SubjectId,
@@ -36,7 +33,8 @@ public sealed class SchedulesController : ControllerBase
             body.EndDate,
             body.Timezone,
             rule,
-            ct);
+            ct
+        );
 
         var sched = await _svc.GetByIdAsync(id, ct);
         if (sched is null) return NotFound();
@@ -59,8 +57,7 @@ public sealed class SchedulesController : ControllerBase
     [HttpGet("schedules")]
     public async Task<ActionResult<IReadOnlyList<ScheduleDto>>> GetAll(CancellationToken ct)
     {
-        // لو GetAllAsync يرجّع كيانات Schedule، نحولها لـ DTOs
-        var items = await _svc.GetAllAsync(ct); // تأكد أن الميثود موجودة في الخدمة
+        var items = await _svc.GetAllAsync(ct);
         var list = items.Select(s => new ScheduleDto(
             s.Id,
             s.SubjectId,
@@ -75,41 +72,41 @@ public sealed class SchedulesController : ControllerBase
         return Ok(list);
     }
 
-    // GET /api/v1/subjects/{subjectId}/doses?from=YYYY-MM-DD&to=YYYY-MM-DD
-    [HttpGet("subjects/{subjectId:guid}/doses")]
-    public async Task<ActionResult<IReadOnlyList<DoseDto>>> GetDoses(
-        [FromRoute] Guid subjectId,
-        [FromQuery] DateOnly from,
-        [FromQuery] DateOnly to,
+    // POST /api/v1/subjects/doses
+    // Body: { "subjectId": "...", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD" }
+    [HttpPost("subjects/doses")]
+    [Consumes("application/json")]
+    public async Task<ActionResult<IReadOnlyList<DoseDto>>> QueryDoses(
+        [FromBody] QueryDosesRequest body,
         CancellationToken ct)
     {
-        var doses = await _svc.GetDosesAsync(subjectId, from, to, ct);
+        var doses = await _svc.GetDosesAsync(body.SubjectId, body.From, body.To, ct);
+
         var dto = doses.Select(d => new DoseDto(
             d.Id,
-            d.SubjectId,
             d.ScheduleId,
-            d.PlannedAt,   // DateTimeOffset
-            d.Status,      // string (pending/taken/missed/skipped)
-            d.TakenAt,     // DateTimeOffset?
+            d.SubjectId,
+            d.PlannedAt,
+            d.Status,
+            d.TakenAt,
             d.Note
         )).ToList();
 
         return Ok(dto);
     }
 
-    // POST /api/v1/schedules/doses/{id}/status
-    [HttpPost("schedules/doses/{id:guid}/status")]
+    // POST /api/v1/schedules/doses/status
+    // Body: { "id": "...", "status": "taken|pending|missed|skipped", "note": "..." }
+    [HttpPost("schedules/doses/status")]
     [Consumes("application/json")]
-    public async Task<IActionResult> UpdateDoseStatus(
-        [FromRoute] Guid id,
-        [FromBody] UpdateDoseStatusRequest body,
+    public async Task<IActionResult> UpdateDoseStatusByBody(
+        [FromBody] UpdateDoseStatusByBodyRequest body,
         CancellationToken ct)
     {
-        // حوّل النص إلى DoseStatus (case-insensitive)
         if (!Enum.TryParse<DoseStatus>(body.Status, ignoreCase: true, out var status))
             return BadRequest("status must be one of: pending, taken, missed, skipped");
 
-        var ok = await _svc.MarkDoseStatusAsync(id, status, body.Note, ct);
+        var ok = await _svc.MarkDoseStatusAsync(body.Id, status, body.Note, ct);
         if (!ok) return NotFound();
 
         return NoContent();
