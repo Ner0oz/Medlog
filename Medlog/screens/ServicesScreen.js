@@ -5,16 +5,36 @@ import {
   I18nManager, ScrollView, Image
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router'; // ⬅️ جديد
+import { useRouter } from 'expo-router';
 
 export default function ServicesScreen() {
-  const router = useRouter(); // ⬅️ جديد
+  const router = useRouter();
 
   const items = [
-    { label: 'إدارة الأدوية',           icon: { lib: 'MaterialCommunityIcons', name: 'pill' },   onPress: () => router.push('/drug-calendar') },
-    { label: 'إدارة التابعين',          icon: { lib: 'Ionicons',               name: 'people' }, onPress: () => {} },
-    { label: 'إدارة المؤشرات الحيوية',  icon: { lib: 'MaterialCommunityIcons', name: 'heart-pulse' }, onPress: () => {} },
-    { label: 'السجل الطبي الشامل',      icon: { lib: 'MaterialCommunityIcons', name: 'clipboard-text' }, onPress: () => {} },
+    {
+      label: 'إدارة الأدوية',
+      icon: { lib: 'MaterialCommunityIcons', name: 'pill' },
+      desc: 'نظّم أدويتك عبر تقويم ذكي: أضف/عدّل/احذف الجرعات، حدِّد مدة الاستخدام، واحصل على تذكيرات وسجّل تناولك.',
+      onPress: () => router.push('/drug-calendar'),
+    },
+    {
+      label: 'إدارة التابعين',
+      icon: { lib: 'Ionicons', name: 'people' },
+      desc: 'إدارة حسابات التابعين بإضافة بياناتهم ومتابعة أدويتهم ومؤشراتهم بسهولة من حساب واحد.',
+      onPress: () => {}, // أضف مسار الصفحة لاحقًا
+    },
+    {
+      label: 'إدارة المؤشرات الحيوية',
+      icon: { lib: 'MaterialCommunityIcons', name: 'heart-pulse' },
+      desc: 'اعرض وسجّل قراءات الضغط والسكر مع تنبيهات عند الخروج عن المعدّل الطبيعي.',
+      onPress: () => {}, // أضف مسار الصفحة لاحقًا
+    },
+    {
+      label: 'السجل الطبي الشامل',
+      icon: { lib: 'MaterialCommunityIcons', name: 'clipboard-text' },
+      desc: 'استعرض سجلك الطبي المصرَّح به وشارك البيانات مع الجهات الطبية عند الحاجة.',
+      onPress: () => {}, // أضف مسار الصفحة لاحقًا
+    },
   ];
 
   return (
@@ -24,12 +44,13 @@ export default function ServicesScreen() {
       <View style={styles.bottomCircleSmall} />
 
       <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
-        {items.map((it, idx) => (
+        {items.map((it) => (
           <ServiceCardLarge
-            key={idx}
+            key={it.label}               // مفتاح فريد
             label={it.label}
             icon={it.icon}
-            onPress={it.onPress}  // ⬅️ مهم
+            desc={it.desc}               // ⬅️ نمرر الوصف المخصص
+            onPress={it.onPress}
           />
         ))}
         <View style={{ height: scale(24) }} />
@@ -55,7 +76,7 @@ function TopBar({ name = 'حسن', onSupportPress }) {
   );
 }
 
-function ServiceCardLarge({ label, icon, onPress }) { // ⬅️ استقبل onPress
+function ServiceCardLarge({ label, icon, desc, onPress }) { // ⬅️ استقبل desc
   const IconComp =
     icon.lib === 'Ionicons' ? Ionicons :
     icon.lib === 'MaterialCommunityIcons' ? MaterialCommunityIcons :
@@ -65,14 +86,19 @@ function ServiceCardLarge({ label, icon, onPress }) { // ⬅️ استقبل onP
     <View style={styles.cardShadowOuter}>
       <View style={styles.cardShadowInner}>
         <TouchableOpacity activeOpacity={0.85} style={styles.card} onPress={onPress}>
-          <View style={styles.iconCircle}>
+          <View style={styles.iconCircle} accessibilityLabel={`icon-${label}`}>
             <IconComp name={icon.name} size={24} color="#FFFFFF" />
           </View>
 
           <View style={styles.textBlock}>
             <Text style={styles.title} numberOfLines={1}>{label}</Text>
-            <Text style={styles.subtitle} numberOfLines={2}>
-              وصف مختصر للخدمة يظهر هنا على سطر أو سطرين كحد أقصى.
+            <Text
+              style={styles.subtitle}
+              numberOfLines={2}
+              testID={`subtitle-${label}`} // ⬅️ لكل كرت testID مختلف
+              accessibilityLabel={`subtitle-${label}`}
+            >
+              {desc}
             </Text>
           </View>
 
@@ -99,7 +125,6 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: '#F4F7F9',
-    
   },
 
   /* ---------- Top Bar ---------- */
@@ -111,14 +136,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     justifyContent: 'center',
     paddingHorizontal: scale(16),
-    // ظل سفلي خفيف
     shadowColor: '#000',
     shadowOpacity: 0.06,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
     elevation: 2,
   },
-  // دوائر الديكور داخل البار (مطابقة لفكرتك)
   topCircleBig: {
     position: "absolute",
     top: -150,
@@ -181,7 +204,6 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end',
     marginRight: scale(50),
     top: scale(18),
-
   },
   greeting: {
     fontSize: 20,
@@ -232,7 +254,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   iconCircle: {
-    alignSelf: 'flex-end',       // الأيقونة أعلى يمين
+    alignSelf: 'flex-end',
     width: 48,
     height: 48,
     borderRadius: 24,
@@ -242,7 +264,7 @@ const styles = StyleSheet.create({
     marginBottom: scale(8),
   },
   textBlock: {
-    flex: 1,                     // يدفع الزر لأسفل
+    flex: 1,
     width: '100%',
     alignItems: 'flex-end',
     marginTop: scale(4),
@@ -265,7 +287,7 @@ const styles = StyleSheet.create({
   },
   ctaRow: {
     flexDirection: I18nManager.isRTL ? 'row' : 'row-reverse',
-    justifyContent: 'flex-start',    // يخلي الزر يمين في RTL
+    justifyContent: 'flex-start',
     alignItems: 'center',
     marginTop: scale(12),
   },

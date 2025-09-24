@@ -1,5 +1,5 @@
-import WelcomeScreen from "../screens/WelcomeScreen";
-export default WelcomeScreen;
+// import WelcomeScreen from "../screens/WelcomeScreen";
+// export default WelcomeScreen;
 // import DrugCalendarScreen from "../screens/DrugCalendarScreen";
 
 // export default function Page() {
@@ -35,6 +35,11 @@ export default WelcomeScreen;
 // export default function Page() {
 //   return <ServicesScreen/>;
 // }
+import { Redirect } from 'expo-router';
+
+export default function Index() {
+  return <Redirect href="/home" />;
+}
 
 
 
