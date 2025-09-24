@@ -1,4 +1,3 @@
-// components/BottomNav.tsx
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -24,11 +23,11 @@ function NavItem({
 export default function BottomNav() {
   const pathname = usePathname();
 
-  // تحديد العنصر النشط حسب المسار الحالي
-  const isHome = pathname === '/home' || pathname === '/(main)/home';
-  const isServices = pathname === '/services' || pathname === '/(main)/services';
-  const isDrugCal = pathname === '/drug-calendar' || pathname === '/(main)/drug-calendar';
-  const isDrugInt = pathname === '/drug-interaction' || pathname === '/(main)/drug-interaction';
+  // تحديد العناصر النشطة بحسب المسار الحالي
+  const isHome       = pathname === '/home'             || pathname === '/(main)/home';
+  const isServices   = pathname === '/services'         || pathname === '/(main)/services';
+  const isDrugInt    = pathname === '/drug-interaction' || pathname === '/(main)/drug-interaction';
+  const isAccount    = pathname === '/account'          || pathname === '/(main)/account';
 
   return (
     <View style={styles.bottomNavWrapper}>
@@ -54,11 +53,8 @@ export default function BottomNav() {
         <NavItem
           label="حسابي"
           icon={<Ionicons name="person-outline" size={22} />}
-          active={false /* ما عندنا شاشة حسابي حالياً */}
-          onPress={() => {
-            // لما تضيف شاشة حسابي لاحقًا خل مسارها مثلاً /account then:
-            // router.replace('/account')
-          }}
+          active={isAccount}
+          onPress={() => router.replace('/account')}
         />
       </View>
     </View>
@@ -68,13 +64,11 @@ export default function BottomNav() {
 const styles = StyleSheet.create({
   bottomNavWrapper: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
+    left: 0, right: 0, bottom: 0,
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
     borderTopColor: '#E5E7EB',
-    paddingBottom: Platform.select({ ios: 8, android: 0 }), // دعم بسيط للـ safe area
+    paddingBottom: Platform.select({ ios: 8, android: 0 }),
   },
   bottomNav: {
     height: 64,
@@ -83,18 +77,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
     paddingHorizontal: 12,
   },
-  navItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-  },
+  navItem: { alignItems: 'center', justifyContent: 'center', flex: 1 },
   navIcon: { marginBottom: 4 },
   navLabel: { fontSize: 12, color: '#9CA3AF' },
-  navUnderline: {
-    marginTop: 4,
-    width: 48,
-    height: 3,
-    borderRadius: 3,
-    backgroundColor: '#007AC2',
-  },
+  navUnderline: { marginTop: 4, width: 48, height: 3, borderRadius: 3, backgroundColor: '#007AC2' },
 });
