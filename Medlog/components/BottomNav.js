@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter, usePathname } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,7 +10,9 @@ function NavItem({ label, icon, active, onPress }) {
       <View style={styles.navIcon}>
         {React.cloneElement(icon, { color: active ? '#007AC2' : '#9CA3AF' })}
       </View>
-      <Text style={[styles.navLabel, active && { color: '#007AC2', fontWeight: '700' }]}>{label}</Text>
+      <Text style={[styles.navLabel, active && { color: '#007AC2', fontWeight: '700' }]}>
+        {label}
+      </Text>
       <View style={[styles.navUnderline, active ? { opacity: 1 } : { opacity: 0 }]} />
     </TouchableOpacity>
   );
@@ -20,13 +22,11 @@ export default function BottomNav() {
   const router = useRouter();
   const pathname = usePathname();
 
-  // إبراز التاب حتى للصفحات الفرعية (مثلاً /services/... )
   const isHome     = pathname === '/home' || pathname.startsWith('/home/');
   const isServices = pathname === '/services' || pathname.startsWith('/services/');
   const isDrugInt  = pathname === '/drug-interaction' || pathname.startsWith('/drug-interaction/');
   const isAccount  = pathname === '/account' || pathname.startsWith('/account/');
 
-  // منع التنقّل لنفس الصفحة + استخدام push بدل replace (يخلّي Back يشتغل طبيعي)
   const go = (href) => {
     if (pathname !== href) router.push(href);
   };
@@ -64,17 +64,22 @@ export default function BottomNav() {
 }
 
 const styles = StyleSheet.create({
-  safe: { backgroundColor: '#FFFFFF' },
+  safe: {
+    position: 'absolute',
+    left: 0, right: 0, bottom: -18,
+    backgroundColor: '#FFFFFF',
+    zIndex: 9999,          // يظهر فوق المحتوى
+    elevation: 12,         // للأندرويد
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+  },
   bottomNav: {
-    height: 64,
+    height: 48,            // يتطابق مع NAV_HEIGHT في _layout
     flexDirection: 'row-reverse',
     alignItems: 'center',
     justifyContent: 'space-around',
     paddingHorizontal: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
     backgroundColor: '#FFFFFF',
-    paddingBottom: Platform.select({ ios: 0, android: 0 }),
   },
   navItem: { alignItems: 'center', justifyContent: 'center', flex: 1 },
   navIcon: { marginBottom: 4 },

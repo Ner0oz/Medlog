@@ -4,15 +4,18 @@ import { View, StyleSheet } from 'react-native';
 import { Slot } from 'expo-router';
 import BottomNav from '../../components/BottomNav';
 
+const NAV_HEIGHT = 64; // نفس ارتفاع البار
+
 export default function MainLayout() {
   return (
     <View style={styles.container}>
-      {/* مساحة إضافية تحت عشان ما يتغطّى المحتوى بالبار */}
       <View style={styles.page}>
         <Slot />
       </View>
 
-      {/* شريط التنقل السفلي يظهر فقط لصفحات (main) */}
+      {/* Spacer يمنع تداخل المحتوى مع البار بدون ظهور شريط إضافي */}
+      <View style={{ height: NAV_HEIGHT }} />
+
       <BottomNav />
     </View>
   );
@@ -20,5 +23,5 @@ export default function MainLayout() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
-  page: { flex: 1, paddingBottom: 64 }, // ضرورية لأن BottomNav position:absolute
+  page: { flex: 1 }, // ✅ لا paddingBottom هنا
 });

@@ -8,7 +8,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
  * - iOS Simulator:     http://localhost:5033
  * - جهاز حقيقي عبر Expo: http://IP-اللابتوب:5033
  */
-const BASE_URL = "https://frozen-empire-remainder-paxil.trycloudflare.com";
+const BASE_URL = "https://jack-lightweight-wife-celebrity.trycloudflare.com";
 
 export const api = axios.create({
   baseURL: `${BASE_URL}/api/v1`,

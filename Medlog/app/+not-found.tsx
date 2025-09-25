@@ -12,9 +12,9 @@ export default function NotFoundScreen() {
       <View style={{ height: 16 }} />
 
       <View style={styles.row}>
-        <Link href="/" style={styles.link}>Go back</Link>
+        <Link href="./" style={styles.link}>Go back</Link>
         <Text style={styles.dot}> • </Text>
-        <Link href="/_sitemap" style={styles.link}>Sitemap</Link>
+        <Link href="./_sitemap" style={styles.link}>Sitemap</Link>
       </View>
     </View>
   );
