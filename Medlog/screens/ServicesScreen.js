@@ -21,7 +21,7 @@ export default function ServicesScreen() {
       label: 'إدارة التابعين',
       icon: { lib: 'Ionicons', name: 'people' },
       desc: 'إدارة حسابات التابعين بإضافة بياناتهم ومتابعة أدويتهم ومؤشراتهم بسهولة من حساب واحد.',
-      onPress: () => {}, // أضف مسار الصفحة لاحقًا
+      onPress: () => router.push('/dependents'), 
     },
     {
       label: 'إدارة المؤشرات الحيوية',

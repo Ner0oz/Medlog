@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, Image, StyleSheet } from 'react-native';
-import { colors, radius } from '../theme';
+import { colors, radius } from './theme';
 
 type Props = { title: string; avatar?: string };
 
