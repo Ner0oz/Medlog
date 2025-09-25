@@ -25,6 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Medlog.Application\Medlog.Application.csproj" />
     <ProjectReference Include="..\Medlog.Infrastructure\Medlog.Infrastructure.csproj" />
+    <ProjectReference Include="..\Medlog.Domain\Medlog.Domain.csproj" />
   </ItemGroup>
 
 </Project>
