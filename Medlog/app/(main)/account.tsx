@@ -1,24 +1,51 @@
-// // app/drug-calendar.tsx
-// import AccountScreen from "../../screens/AccountScreen";
-// export default AccountScreen;
-import React, { useState } from 'react';
+// app/drug-calendar.tsx
+import React, { useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, Dimensions, ScrollView,
   TouchableOpacity, Image, Switch, I18nManager
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import Avatar from '../app/assets/images/avatar.png';
+import { useUser } from '../../contexts/UserContext';
 
 const { width } = Dimensions.get('window');
 const BASE = 375;
 const scale = (n: number) => (width / BASE) * n;
 
+// 🖼️ Assets
+const AVATAR = require('../../assets/images/avatar.png');
+
 export default function AccountScreen() {
+  const { user } = (useUser?.() as { user: any }) || { user: null };
+
   const [remindersOn, setRemindersOn] = useState(true);
   const [soundOn, setSoundOn] = useState(true);
   const [shareConsent, setShareConsent] = useState(false);
   const [biometric, setBiometric] = useState(false);
+
+  // Name shown in the profile row
+  const displayName = useMemo(() => {
+    const first = user?.firstName;
+    const last = user?.lastName;
+    const email = user?.email;
+    if (first || last) return [first, last].filter(Boolean).join(' ');
+    if (email) return String(email).split('@')[0];
+    return 'ضيف';
+  }, [user]);
+
+  // Meta line: phone + email, with graceful masking for KSA phones
+  const metaLine = useMemo(() => {
+    const phone = user?.phone || user?.phoneNumber || '';
+    const email = user?.email || '';
+    const maskedPhone = phone ? maskKsaPhone(phone) : '';
+    return [maskedPhone, email].filter(Boolean).join(' • ');
+  }, [user]);
+
+  // Optional avatar URL support
+  const avatarSource =
+    user?.avatarUrl || user?.photoURL
+      ? { uri: user.avatarUrl ?? user.photoURL }
+      : AVATAR;
 
   return (
     <View style={styles.screen}>
@@ -34,10 +61,10 @@ export default function AccountScreen() {
         </View>
 
         <View style={styles.profileRow}>
-          <Image source={require('../../assets/images/avatar.png')} style={styles.avatar} />
+          <Image source={avatarSource} style={styles.avatar} />
           <View style={{ flex: 1, alignItems: 'flex-end' }}>
-            <Text style={styles.name}>حسن بن يوسف</Text>
-            <Text style={styles.meta}>+966 5x xxx xxxx • user@email.com</Text>
+            <Text style={styles.name}>{displayName}</Text>
+            <Text style={styles.meta}>{metaLine || '—'}</Text>
           </View>
           <TouchableOpacity onPress={() => router.push('./edit-profile')} style={styles.editPill}>
             <Ionicons name="create-outline" size={16} color="#fff" />
@@ -95,7 +122,20 @@ export default function AccountScreen() {
   );
 }
 
-/* ------- أجزاء مساعدة قابلة لإعادة الاستخدام ------- */
+/* ------- Helpers ------- */
+function maskKsaPhone(raw: string): string {
+  const digits = (raw || '').replace(/\D+/g, '');
+  if (!digits) return '';
+  let local = digits;
+  if (digits.startsWith('00966')) local = digits.slice(5);
+  else if (digits.startsWith('966')) local = digits.slice(3);
+  if (local.startsWith('05')) local = local.slice(1); // 5xxxxxxxx
+  if (!local) return '';
+  // +966 5x xxx xxxx (minimal masking)
+  return `+966 ${local[0]}${local[1] ?? 'x'} xxx xxxx`;
+}
+
+/* ------- Reusable UI ------- */
 function Section({ title, icon, children }: { title: string; icon?: React.ReactElement; children: React.ReactNode }) {
   return (
     <View style={styles.cardShadowOuter}>
@@ -153,7 +193,6 @@ function SmallNote({ text }:{ text: string }) {
   return <Text style={styles.note}>{text}</Text>;
 }
 
-// Simple PrimaryButton component
 function PrimaryButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <TouchableOpacity onPress={onPress} style={{

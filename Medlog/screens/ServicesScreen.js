@@ -1,14 +1,23 @@
 // screens/ServicesScreen.js
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, Dimensions,
   I18nManager, ScrollView, Image
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useUser } from '../contexts/UserContext'; // ⬅️ use the same hook as HomeScreen
 
 export default function ServicesScreen() {
   const router = useRouter();
+  const { user } = useUser() || { user: null };
+
+  // 🧠 Same displayName logic you used in HomeScreen (with Arabic fallback)
+  const displayName = useMemo(() => {
+    const first = user?.firstName;
+    if (first) return [first];
+    return 'ضيف';
+  }, [user]);
 
   const items = [
     {
@@ -21,7 +30,7 @@ export default function ServicesScreen() {
       label: 'إدارة التابعين',
       icon: { lib: 'Ionicons', name: 'people' },
       desc: 'إدارة حسابات التابعين بإضافة بياناتهم ومتابعة أدويتهم ومؤشراتهم بسهولة من حساب واحد.',
-      onPress: () => router.push('/dependents'), 
+      onPress: () => router.push('/dependents'),
     },
     {
       label: 'إدارة المؤشرات الحيوية',
@@ -39,17 +48,17 @@ export default function ServicesScreen() {
 
   return (
     <View style={styles.screen}>
-      <TopBar name="حسن" onSupportPress={() => {}} />
+      <TopBar name={displayName} onSupportPress={() => {}} />
       <View style={styles.bottomCircleBig} />
       <View style={styles.bottomCircleSmall} />
 
       <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
         {items.map((it) => (
           <ServiceCardLarge
-            key={it.label}               // مفتاح فريد
+            key={it.label}
             label={it.label}
             icon={it.icon}
-            desc={it.desc}               // ⬅️ نمرر الوصف المخصص
+            desc={it.desc}
             onPress={it.onPress}
           />
         ))}
@@ -59,7 +68,7 @@ export default function ServicesScreen() {
   );
 }
 
-function TopBar({ name = 'حسن', onSupportPress }) {
+function TopBar({ name = 'ضيف', onSupportPress }) {
   return (
     <View style={styles.topBar}>
       <View style={styles.topCircleBig} />
@@ -76,7 +85,7 @@ function TopBar({ name = 'حسن', onSupportPress }) {
   );
 }
 
-function ServiceCardLarge({ label, icon, desc, onPress }) { // ⬅️ استقبل desc
+function ServiceCardLarge({ label, icon, desc, onPress }) {
   const IconComp =
     icon.lib === 'Ionicons' ? Ionicons :
     icon.lib === 'MaterialCommunityIcons' ? MaterialCommunityIcons :
@@ -95,7 +104,7 @@ function ServiceCardLarge({ label, icon, desc, onPress }) { // ⬅️ استقب
             <Text
               style={styles.subtitle}
               numberOfLines={2}
-              testID={`subtitle-${label}`} // ⬅️ لكل كرت testID مختلف
+              testID={`subtitle-${label}`}
               accessibilityLabel={`subtitle-${label}`}
             >
               {desc}
