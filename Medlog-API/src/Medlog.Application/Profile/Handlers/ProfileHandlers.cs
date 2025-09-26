@@ -1,29 +1,38 @@
 using MediatR;
 using Medlog.Application.Profile.DTOs;
 using Medlog.Application.Profile.Queries;
-using Medlog.Application.Profile.Commands;
 using Medlog.Domain.Abstractions.Repositories;
+using Medlog.Domain.Abstractions.Services;
 
-namespace Medlog.Application.Profile;
+namespace Medlog.Application.Profile.Handlers;
 
-public sealed class GetProfileHandler(IUserProfileRepository repo)
-  : IRequestHandler<GetProfile, ProfileDto>
+public sealed class GetProfileHandler : IRequestHandler<GetProfile, UserProfileDto?>
 {
-    public async Task<ProfileDto> Handle(GetProfile req, CancellationToken ct)
+    private readonly IUserProfileRepository _profiles;
+    private readonly ICurrentUser _current;
+
+    public GetProfileHandler(IUserProfileRepository profiles, ICurrentUser current)
     {
-        var p = await repo.GetOrCreateAsync(req.UserId, ct);
-        return new ProfileDto(p.FirstName, p.LastName, p.Dob, p.Phone);
+        _profiles = profiles;
+        _current  = current;
     }
-}
 
-public sealed class UpdateProfileHandler(IUserProfileRepository repo)
-  : IRequestHandler<UpdateProfile, ProfileDto>
-{
-    public async Task<ProfileDto> Handle(UpdateProfile req, CancellationToken ct)
+    public async Task<UserProfileDto?> Handle(GetProfile request, CancellationToken ct)
     {
-        var p = await repo.GetOrCreateAsync(req.UserId, ct);
-        p.Update(req.Body.FirstName, req.Body.LastName, req.Body.Dob, req.Body.Phone);
-        await repo.UpdateAsync(p, ct);
-        return new ProfileDto(p.FirstName, p.LastName, p.Dob, p.Phone);
+        if (!_current.IsAuthenticated || _current.UserId == Guid.Empty) return null;
+
+        try
+        {
+            var p = await _profiles.GetAsync(_current.UserId, ct);
+            DateOnly? dob = p.Dob.HasValue
+                ? new DateOnly(p.Dob.Value.Year, p.Dob.Value.Month, p.Dob.Value.Day)
+                : (DateOnly?)null;
+
+            return new UserProfileDto(p.UserId, p.FirstName, p.LastName, dob, p.Phone, p.UpdatedAt);
+        }
+        catch (InvalidOperationException)
+        {
+            return null; // repo throws if not found
+        }
     }
 }

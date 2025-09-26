@@ -1,3 +1,4 @@
+// app/screens/HomeScreen.tsx
 import React, { useMemo, useState, useEffect } from "react";
 import {
   View,
@@ -13,6 +14,11 @@ import {
   StatusBar,
 } from "react-native";
 import { getInitialLang, setLocale, t } from "../i18n";
+import { useRouter } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useUser } from "../contexts/UserContext";
+import { bootstrapAuthHeader } from "../services/auth";
+import { getProfile } from "../services/profile";
 
 // 🖼️ Assets
 const AVATAR = require("../assets/images/avatar.png");
@@ -36,10 +42,34 @@ type Member = {
 };
 
 export default function HomeScreen() {
+  const router = useRouter();
+  const { user, setUser } = useUser() as { user: any; setUser: (u: any) => void };
+
   const [lang] = useState<"en" | "ar">(getInitialLang());
   useEffect(() => {
     setLocale(lang);
   }, [lang]);
+
+  // ensure token+profile available on first mount
+  useEffect(() => {
+    (async () => {
+      const token = await AsyncStorage.getItem("auth_token");
+      if (!token) {
+        router.replace("./login");
+        return;
+      }
+      await bootstrapAuthHeader();
+      if (!user) {
+        try {
+          const p = await getProfile();
+          setUser(p ?? null);
+        } catch (e) {
+          console.warn("Failed to load profile on Home:", e);
+        }
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const isRTL = lang === "ar";
   const [takenIds, setTakenIds] = useState<string[]>([]);
@@ -91,6 +121,15 @@ export default function HomeScreen() {
     }).format(new Date());
   }, [lang]);
 
+  const displayName = useMemo(() => {
+    const first = user?.firstName;
+    const last = user?.lastName;
+    const email = user?.email;
+    if (first || last) return [first, last].filter(Boolean).join(" ");
+    if (email) return String(email).split("@")[0];
+    return lang === "ar" ? "ضيف" : "Guest";
+  }, [user, lang]);
+
   const handleTaken = (item: Reminder) => {
     setTakenIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
     console.log("Marked as taken:", item.title);
@@ -99,16 +138,10 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
-        {Platform.OS === "android" ? (
-          <View style={{ height: StatusBar.currentHeight }} />
-        ) : null}
+        {Platform.OS === "android" ? <View style={{ height: StatusBar.currentHeight }} /> : null}
 
         {/* Header */}
-        <ImageBackground
-          source={HEADER}
-          style={styles.headerBg}
-          imageStyle={styles.headerBgImage}
-        >
+        <ImageBackground source={HEADER} style={styles.headerBg} imageStyle={styles.headerBgImage}>
           <View style={styles.headerOverlay} />
           <View
             style={[
@@ -119,7 +152,7 @@ export default function HomeScreen() {
             <Image source={AVATAR} style={styles.profileImage} />
             <View style={{ marginStart: isRTL ? 0 : 10, marginEnd: isRTL ? 10 : 0 }}>
               <Text style={styles.welcomeText}>
-                {t("welcome_name", { name: "Hasan" })}
+                {t("welcome_name", { name: displayName })}
               </Text>
               <Text style={styles.dateText}>{formattedDate}</Text>
             </View>
@@ -138,12 +171,7 @@ export default function HomeScreen() {
             ItemSeparatorComponent={() => <View style={{ width: 14 }} />}
             renderItem={({ item, index }) => (
               <View style={styles.familyItem}>
-                <View
-                  style={[
-                    styles.familyAvatarWrap,
-                    index === 0 && styles.familyAvatarActive,
-                  ]}
-                >
+                <View style={[styles.familyAvatarWrap, index === 0 && styles.familyAvatarActive]}>
                   <Image source={item.img} style={styles.familyAvatar} />
                 </View>
                 <Text style={styles.familyName} numberOfLines={1}>
@@ -155,12 +183,7 @@ export default function HomeScreen() {
         </View>
 
         {/* Title */}
-        <View
-          style={[
-            styles.sectionHeader,
-            { alignItems: isRTL ? "flex-end" : "flex-start" },
-          ]}
-        >
+        <View style={[styles.sectionHeader, { alignItems: isRTL ? "flex-end" : "flex-start" }]}>
           <Text style={styles.sectionTitle}>{t("todays_reminders")}</Text>
         </View>
 
@@ -174,25 +197,14 @@ export default function HomeScreen() {
           showsVerticalScrollIndicator={false}
         >
           {reminders.map((r, idx) => (
-            <View
-              key={r.id}
-              style={[
-                styles.rxCard,
-                { marginTop: idx === 0 ? 0 : 16 },
-              ]}
-            >
-              {/* الصف العلوي: أيقونة يسار + (اسم + وصف) يمين */}
+            <View key={r.id} style={[styles.rxCard, { marginTop: idx === 0 ? 0 : 16 }]}>
+              {/* Top row: icon + texts */}
               <View style={styles.rxTopRow}>
                 <View style={styles.rxIconWrap}>
                   <Image source={r.icon} style={styles.rxIcon} />
                 </View>
 
-                <View
-                  style={[
-                    styles.rxTexts,
-                    { alignItems: isRTL ? "flex-end" : "flex-start" },
-                  ]}
-                >
+                <View style={[styles.rxTexts, { alignItems: isRTL ? "flex-end" : "flex-start" }]}>
                   <Text style={styles.rxTitle} numberOfLines={1}>
                     {r.title}
                   </Text>
@@ -202,10 +214,10 @@ export default function HomeScreen() {
                 </View>
               </View>
 
-              {/* الفاصل */}
+              {/* Divider */}
               <View style={styles.rxDivider} />
 
-              {/* الصف السفلي: الوقت + الزر */}
+              {/* Bottom row: time + button */}
               <View style={styles.rxBottomRow}>
                 <Text style={styles.rxTime}>{r.time}</Text>
 
@@ -242,14 +254,8 @@ const styles = StyleSheet.create({
   // Header
   headerBg: { height: 180, justifyContent: "flex-end" },
   headerBgImage: { resizeMode: "cover" },
-  headerOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.25)",
-  },
-  headerContent: {
-    alignItems: "center",
-    padding: 16,
-  },
+  headerOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.25)" },
+  headerContent: { alignItems: "center", padding: 16 },
   profileImage: {
     width: 56,
     height: 56,
@@ -301,11 +307,7 @@ const styles = StyleSheet.create({
   },
 
   // Top row: icon + texts
-  rxTopRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
+  rxTopRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   rxIconWrap: {
     width: 72,
     height: 72,
@@ -320,26 +322,11 @@ const styles = StyleSheet.create({
   rxSubtitle: { fontSize: 12, color: "#0a84ff", marginTop: 6 },
 
   // Divider
-  rxDivider: {
-    height: 1,
-    backgroundColor: "#e4e4e7",
-    marginTop: 10,
-    marginBottom: 10,
-  },
+  rxDivider: { height: 1, backgroundColor: "#e4e4e7", marginTop: 10, marginBottom: 10 },
 
   // Bottom row: time + button
-  rxBottomRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    minHeight: 36,
-  },
-
-  rxTime: {
-    fontSize: 16,
-    color: "#111827",
-    fontWeight: "700",
-  },
+  rxBottomRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 36 },
+  rxTime: { fontSize: 16, color: "#111827", fontWeight: "700" },
 
   rxTakeBtn: {
     height: 36,
@@ -352,9 +339,7 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     flexShrink: 0,
   },
-  rxTakeBtnDone: {
-    backgroundColor: "#22c55e",
-  },
+  rxTakeBtnDone: { backgroundColor: "#22c55e" },
   rxTakeBtnText: {
     fontSize: 14,
     fontWeight: "700",

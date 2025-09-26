@@ -1,3 +1,4 @@
+// app/screens/RegisterScreen.tsx
 import React, { useState } from "react";
 import {
   SafeAreaView, View, Text, TextInput, TouchableOpacity, StyleSheet, Image,
@@ -6,87 +7,128 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons, Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import DateTimePicker from "@react-native-community/datetimepicker";
-import CountryPicker from "react-native-country-picker-modal";
+import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
+import CountryPicker, { Country } from "react-native-country-picker-modal";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api } from "../services/api";
+import { useUser } from "../contexts/UserContext";
+
+// ---- Types (adjust to your real backend/ctx as needed) ----
+type Profile = Record<string, unknown>;
+type UseUserCtx = { setUser: (p: Profile | null) => void };
+
+const validateEmail = (em: string): boolean =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(em || "").toLowerCase());
+
+const validatePhone = (p: string): boolean => {
+  const digits = String(p || "").replace(/\D/g, "");
+  return digits.length >= 6 && digits.length <= 15;
+};
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const { setUser } = useUser() as UseUserCtx;
 
   // نموذج البيانات
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName]   = useState("");
-  const [email, setEmail]         = useState("");
-  const [phoneLocal, setPhoneLocal] = useState("");
-  const [password, setPassword]   = useState("");
+  const [firstName, setFirstName] = useState<string>("");
+  const [lastName, setLastName]   = useState<string>("");
+  const [email, setEmail]         = useState<string>("");
+  const [phoneLocal, setPhoneLocal] = useState<string>("");
+  const [password, setPassword]   = useState<string>("");
 
   // تاريخ الميلاد (Modal)
-  const [dob, setDob] = useState(null);
-  const [tempDob, setTempDob] = useState(new Date(1998, 0, 1));
-  const [showDateModal, setShowDateModal] = useState(false);
+  const [dob, setDob] = useState<Date | null>(null);
+  const [tempDob, setTempDob] = useState<Date>(new Date(1998, 0, 1));
+  const [showDateModal, setShowDateModal] = useState<boolean>(false);
 
   // الهاتف (الدولة + مفتاح الاتصال)
-  const [countryCode, setCountryCode] = useState("SA");
-  const [callingCode, setCallingCode] = useState("966");
-  const [showCountries, setShowCountries] = useState(false);
+  const [countryCode, setCountryCode] = useState<string>("SA");
+  const [callingCode, setCallingCode] = useState<string>("966");
+  const [showCountries, setShowCountries] = useState<boolean>(false);
 
   // كلمة المرور
-  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState<boolean>(false);
 
   // حالة التحميل والخطأ
-  const [loading, setLoading] = useState(false);
-  const [err, setErr] = useState("");
+  const [loading, setLoading] = useState<boolean>(false);
+  const [err, setErr] = useState<string>("");
 
-  const formatDate = (date) => {
+  const formatDate = (date: Date | null): string => {
     if (!date) return "";
     const y = date.getFullYear();
     const m = `${date.getMonth() + 1}`.padStart(2, "0");
     const d = `${date.getDate()}`.padStart(2, "0");
     return `${y}/${m}/${d}`;
   };
-  const toISO = (date) => date ? new Date(date).toISOString() : null;
 
   const openDate = () => { setTempDob(dob || new Date(1998, 0, 1)); setShowDateModal(true); };
   const confirmDate = () => { setDob(tempDob); setShowDateModal(false); };
   const cancelDate = () => setShowDateModal(false);
 
-  const onSubmit = async () => {
-    setErr("");
-    if (!firstName || !lastName || !email.trim() || !password || !dob) {
-      setErr("الرجاء تعبئة جميع الحقول الأساسية.");
-      return;
-    }
-    try {
-      setLoading(true);
-
-      // 1) SIGNUP
-      await api.post("/auth/signup", { email: email.trim(), password });
-
-      // 2) LOGIN للحصول على التوكن
-      const loginRes = await api.post("/auth/login", { email: email.trim(), password });
-      const token = loginRes?.data?.token ?? (typeof loginRes?.data === "string" ? loginRes.data : null);
-      if (!token) throw new Error("لم يتم استلام رمز الدخول.");
-      await AsyncStorage.setItem("auth_token", String(token));
-
-      // 3) PUT /profile
-      const fullPhone = `+${callingCode}${phoneLocal?.replace(/\D/g, "")}`;
-      await api.put("/profile", {
-        firstName,
-        lastName,
-        dob: toISO(dob),
-        phone: fullPhone,
-      });
-
-      Alert.alert("تم", "تم إنشاء الحساب وتحديث الملف بنجاح.");
-      router.replace("/home"); // أو router.replace('/login') إذا تفضّل
-    } catch (e) {
-      const msg = e?.response?.data || e?.message || "حدث خطأ أثناء إنشاء الحساب.";
-      setErr(typeof msg === "string" ? msg : "حدث خطأ أثناء إنشاء الحساب.");
-    } finally {
-      setLoading(false);
-    }
+  const validateAll = (): string | null => {
+    if (!firstName.trim() || !lastName.trim()) return "الرجاء إدخال الاسم الأول والاسم الأخير.";
+    if (!email.trim() || !validateEmail(email)) return "الرجاء إدخال بريد إلكتروني صالح.";
+    if (!password || password.length < 8) return "كلمة السر يجب أن تكون 8 أحرف على الأقل.";
+    if (!dob) return "الرجاء اختيار تاريخ الميلاد.";
+    if (!phoneLocal.trim() || !validatePhone(phoneLocal)) return "الرجاء إدخال رقم جوال صالح (أرقام فقط).";
+    if (!callingCode) return "لم يتم تحديد مفتاح الدولة.";
+    return null;
   };
+
+  const toDateOnly = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+const onSubmit = async (): Promise<void> => {
+  setErr("");
+
+  // ✅ Validate everything BEFORE any request
+  const v = validateAll();
+  if (v) { setErr(v); return; }
+
+  try {
+    setLoading(true);
+
+    // Build one payload for the new atomic /auth/signup
+    const fullPhone = `+${callingCode}${phoneLocal.replace(/\D/g, "")}`;
+    const payload = {
+      email: email.trim(),
+      password,
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      dob: toDateOnly(dob as Date),   // "YYYY-MM-DD"
+      phone: fullPhone,
+    };
+
+    // 1) SIGNUP (returns { accessToken, user, profile })
+    const { data } = await api.post("/auth/signup", payload);
+
+    // 2) Save token & attach header
+    const token =
+      data?.accessToken ??
+      data?.token ??
+      (typeof data === "string" ? data : null);
+
+    if (!token) throw new Error("لم يتم استلام رمز الدخول.");
+
+    await AsyncStorage.setItem("auth_token", String(token));
+    if (api?.defaults?.headers) {
+      api.defaults.headers.common["Authorization"] = `Bearer ${token}`;
+    }
+
+    // 3) Put profile into context from the signup response (no need to call PUT/GET)
+    try {
+      setUser(data?.profile ?? null);
+    } catch {}
+
+    Alert.alert("تم", "تم إنشاء الحساب بنجاح.");
+    router.replace("./home");
+  } catch (e: any) {
+    const msg = e?.response?.data || e?.message || "حدث خطأ أثناء إنشاء الحساب.";
+    setErr(typeof msg === "string" ? msg : "حدث خطأ أثناء إنشاء الحساب.");
+  } finally {
+    setLoading(false);
+  }
+};
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -113,7 +155,7 @@ export default function RegisterScreen() {
                 style={styles.input}
                 textAlign="right"
                 value={firstName}
-                onChangeText={(t) => { setFirstName(t); if (err) setErr(""); }}
+                onChangeText={(t: string) => { setFirstName(t); if (err) setErr(""); }}
               />
             </View>
 
@@ -125,7 +167,7 @@ export default function RegisterScreen() {
                 style={styles.input}
                 textAlign="right"
                 value={lastName}
-                onChangeText={(t) => { setLastName(t); if (err) setErr(""); }}
+                onChangeText={(t: string) => { setLastName(t); if (err) setErr(""); }}
               />
             </View>
           </View>
@@ -141,7 +183,7 @@ export default function RegisterScreen() {
               textAlign="right"
               autoCapitalize="none"
               value={email}
-              onChangeText={(t) => { setEmail(t); if (err) setErr(""); }}
+              onChangeText={(t: string) => { setEmail(t); if (err) setErr(""); }}
             />
           </View>
 
@@ -170,7 +212,7 @@ export default function RegisterScreen() {
                   value={tempDob}
                   mode="date"
                   display={Platform.OS === "ios" ? "spinner" : "default"}
-                  onChange={(e, selected) => {
+                  onChange={(e: DateTimePickerEvent, selected?: Date) => {
                     if (Platform.OS === "android") {
                       if (e.type === "set" && selected) setDob(selected);
                       setShowDateModal(false);
@@ -200,16 +242,16 @@ export default function RegisterScreen() {
             <View style={[styles.input, styles.phoneRow]}>
               <TouchableOpacity onPress={() => setShowCountries(true)} style={styles.countryBox} activeOpacity={0.7}>
                 <CountryPicker
-                  countryCode={countryCode}
+                  countryCode={countryCode as any}
                   withFilter
                   withFlag
                   withCallingCode
                   withEmoji
                   visible={showCountries}
                   onClose={() => setShowCountries(false)}
-                  onSelect={(c) => {
+                  onSelect={(c: Country) => {
                     setCountryCode(c.cca2);
-                    const code = Array.isArray(c.callingCode) ? c.callingCode[0] : c.callingCode;
+                    const code = Array.isArray(c.callingCode) ? c.callingCode[0] : (c.callingCode as unknown as string);
                     setCallingCode(code || "");
                   }}
                   containerButtonStyle={styles.countryPickerButton}
@@ -225,7 +267,7 @@ export default function RegisterScreen() {
                 keyboardType="phone-pad"
                 textAlign="left"
                 value={phoneLocal}
-                onChangeText={(t) => { setPhoneLocal(t); if (err) setErr(""); }}
+                onChangeText={(t: string) => { setPhoneLocal(t); if (err) setErr(""); }}
               />
             </View>
           </View>
@@ -240,7 +282,7 @@ export default function RegisterScreen() {
                 style={[styles.flex1, { textAlign: "right" }]}
                 secureTextEntry={!passwordVisible}
                 value={password}
-                onChangeText={(t) => { setPassword(t); if (err) setErr(""); }}
+                onChangeText={(t: string) => { setPassword(t); if (err) setErr(""); }}
               />
               <TouchableOpacity
                 onPress={() => setPasswordVisible((v) => !v)}
@@ -267,7 +309,7 @@ export default function RegisterScreen() {
           {/* رابط تسجيل الدخول */}
           <View style={styles.loginRow}>
             <Text style={styles.loginHint}>بالفعل لديك حساب</Text>
-            <TouchableOpacity onPress={() => router.push("/login")}>
+            <TouchableOpacity onPress={() => router.push("./login")}>
               <Text style={styles.loginLink}>تسجيل الدخول</Text>
             </TouchableOpacity>
           </View>

@@ -7,44 +7,32 @@ function setAuthHeader(token) {
   else delete api.defaults.headers.common.Authorization;
 }
 
-function extractToken(data) {
-  return (
+export async function signup({ email, password, firstName, lastName, dob, phone }) {
+  // dob must be "YYYY-MM-DD"
+  const { data } = await api.post('/auth/signup', { email: email?.trim(), password, firstName, lastName, dob, phone });
+
+  const token =
     data?.accessToken ||
     data?.token ||
-    data?.jwt ||
-    data?.result?.accessToken ||
-    (typeof data === 'string' ? data : null)
-  );
-}
+    (typeof data === 'string' ? data : null);
 
-export async function signup({ email, password }) {
-  const { data } = await api.post('/auth/signup', { email: email?.trim(), password });
-  return data;
-}
-
-export async function login({ email, password }) {
-  const { data } = await api.post('/auth/login', { email: email?.trim(), password });
-  // ...
-
-  const token = extractToken(data);
   if (!token) throw new Error('لم يتم استلام رمز الدخول من الخادم.');
 
   await AsyncStorage.multiSet([
     ['auth_token', String(token)],
     ['auth_user', JSON.stringify(data?.user ?? null)],
+    ['auth_profile', JSON.stringify(data?.profile ?? null)],
   ]);
   setAuthHeader(token);
 
-  return data;
+  return data; // contains { accessToken, user, profile }
 }
 
+// If you still keep login for existing users, you can leave it as-is.
+// export async function login({ email, password }) { ... }
 export async function logout() {
-  await AsyncStorage.multiRemove(['auth_token', 'auth_user']);
+  await AsyncStorage.multiRemove(['auth_token', 'auth_user', 'auth_profile']);
   setAuthHeader(null);
-}
-
-export async function getToken() {
-  return AsyncStorage.getItem('auth_token');
 }
 
 export async function bootstrapAuthHeader() {

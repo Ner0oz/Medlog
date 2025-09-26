@@ -6,13 +6,20 @@ namespace Medlog.Infrastructure.Persistence.Configurations;
 
 public sealed class UserConfiguration : IEntityTypeConfiguration<User>
 {
-    public void Configure(EntityTypeBuilder<User> e)
+    public void Configure(EntityTypeBuilder<User> b)
     {
-        e.ToTable("users");
-        e.HasKey(x => x.Id);
-        e.Property(x => x.Email).IsRequired().HasMaxLength(255);
-        e.Property(x => x.PasswordHash).IsRequired().HasMaxLength(255).HasColumnName("password_hash");
-        e.Property(x => x.CreatedAt).IsRequired().HasColumnName("created_at");
-        e.HasIndex(x => x.Email).IsUnique();
+        // Table is lower-case "users"
+        b.ToTable("users");
+
+        b.HasKey(x => x.Id);
+
+        // Exact column names per your schema
+        b.Property(x => x.Id)           .HasColumnName("Id");               // PascalCase
+        b.Property(x => x.Email)        .HasColumnName("Email")             .HasMaxLength(256).IsRequired(); // PascalCase
+        b.Property(x => x.PasswordHash) .HasColumnName("password_hash")     .HasMaxLength(256).IsRequired(); // snake_case
+        b.Property(x => x.CreatedAt)    .HasColumnName("created_at");       // snake_case
+
+        // Optional but recommended: unique index on Email
+        b.HasIndex(x => x.Email).IsUnique();
     }
 }

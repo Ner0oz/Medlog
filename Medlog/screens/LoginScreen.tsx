@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import {
   View, Text, Image, TextInput, TouchableOpacity, Dimensions,
-  StyleSheet, KeyboardAvoidingView, Platform, Alert, ActivityIndicator
+  StyleSheet, KeyboardAvoidingView, Platform, ActivityIndicator
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../services/api';
+import { useUser } from "../contexts/UserContext";
+import { getProfile } from "../services/profile";
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -18,51 +20,59 @@ export default function LoginScreen() {
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(false);
 
+const { setUser } = useUser();
+
 const handleLogin = async () => {
-  setErr('');
+  setErr("");
   if (!email.trim() || !password) {
-    setErr('الرجاء إدخال البريد وكلمة السر.');
+    setErr("الرجاء إدخال البريد وكلمة السر.");
     return;
   }
 
   try {
     setLoading(true);
 
-    // ✅ most backends here use /api/v1/auth/login
-    const { data } = await api.post('/auth/login', {
+    // 1) Login
+    const { data } = await api.post("/auth/login", {
       email: email.trim(),
       password,
     });
 
-    // ✅ pull token from common shapes (our API uses accessToken)
     const token =
       data?.accessToken ??
-      data?.jwt ??
       data?.token ??
+      data?.jwt ??
       data?.result?.accessToken ??
       null;
 
     if (!token) {
-      // helpful debug so you can see the response shape in dev
-      console.log('Login response had no token. Body:', data);
-      throw new Error('لم يتم استلام رمز الدخول.');
+      console.log("Login response had no token. Body:", data);
+      throw new Error("لم يتم استلام رمز الدخول.");
     }
 
-    // persist + set default auth header for next calls
-    await AsyncStorage.multiSet([
-      ['auth_token', String(token)],
-      ['auth_user', JSON.stringify(data?.user ?? null)],
-    ]);
+    // 2) Save token
+    await AsyncStorage.setItem("auth_token", String(token));
     api.defaults.headers.common.Authorization = `Bearer ${token}`;
 
-    router.replace('/home');
+// 3) Fetch profile and update context
+try {
+  const profile = await getProfile();
+  setUser(profile ?? null);
+} catch (err) {
+  console.warn("Failed to fetch profile after login:", err);
+  setUser(null);
+}
+
+
+    // 4) Redirect
+    router.replace("./home");
   } catch (e: any) {
     const msg =
       e?.response?.data?.error ||
       e?.response?.data?.message ||
       e?.message ||
-      'فشل تسجيل الدخول.';
-    setErr(typeof msg === 'string' ? msg : 'فشل تسجيل الدخول.');
+      "فشل تسجيل الدخول.";
+    setErr(typeof msg === "string" ? msg : "فشل تسجيل الدخول.");
   } finally {
     setLoading(false);
   }
@@ -158,7 +168,7 @@ const handleLogin = async () => {
         {/* Create account */}
         <View style={styles.createRow}>
           <Text style={styles.createHint}>ليس لديك حساب؟</Text>
-          <TouchableOpacity onPress={() => router.push('/register')}>
+          <TouchableOpacity onPress={() => router.push('./register')}>
             <Text style={styles.createLink}>إنشاء حساب</Text>
           </TouchableOpacity>
         </View>

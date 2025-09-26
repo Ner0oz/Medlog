@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Serialization;
 using FluentValidation;
+using FluentValidation.AspNetCore; // ✅ correct casing
 using MediatR;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Logging;
@@ -18,7 +19,7 @@ using Medlog.Application.Interactions.Queries; // If used elsewhere
 Console.WriteLine("▶ 0. Creating builder");
 var builder = WebApplication.CreateBuilder(args);
 
-// Console logging (recommended style for .NET 8/9)
+// Console logging
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 builder.Logging.SetMinimumLevel(LogLevel.Information);
@@ -31,7 +32,6 @@ Console.WriteLine("▶ 1. Add controllers + JSON options");
 builder.Services.AddControllers()
     .AddJsonOptions(o =>
     {
-        // .NET 8/9 handles DateOnly/TimeOnly by default
         o.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
     });
 
@@ -50,7 +50,6 @@ builder.Services.AddSwaggerGen(c =>
     c.MapType<DateOnly>(() => new OpenApiSchema { Type = "string", Format = "date" });
     c.MapType<TimeOnly>(() => new OpenApiSchema { Type = "string", Format = "time" });
 
-    // JWT authorize button
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Description = "Paste JWT here (without the word 'Bearer').",
@@ -74,15 +73,28 @@ builder.Services.AddSwaggerGen(c =>
 
 // ── MediatR + FluentValidation ────────────────────────────────────────────────
 Console.WriteLine("▶ 3. Add MediatR + FluentValidation");
-builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(Login).Assembly));
-builder.Services.AddValidatorsFromAssembly(typeof(SignupRequest).Assembly);
+builder.Services.AddMediatR(cfg =>
+    cfg.RegisterServicesFromAssembly(typeof(Medlog.Application.Auth.Handlers.SignupHandler).Assembly));
+builder.Services.AddValidatorsFromAssembly(typeof(Medlog.Application.Auth.DTOs.SignupRequest).Assembly);
+
+// If you installed FluentValidation.AspNetCore, keep these:
+builder.Services.AddFluentValidationAutoValidation();
+builder.Services.AddFluentValidationClientsideAdapters(); // optional
 
 // ── Infrastructure (EF/Repos/Hasher/JWT implementations) ─────────────────────
 Console.WriteLine("▶ 4. Add Infrastructure");
 builder.Services.AddInfrastructure(builder.Configuration);
-builder.Services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
+
+// ⚠️ Do NOT re-register IPasswordHasher here; Infrastructure already adds it as Singleton
+// builder.Services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
+
 // Concrete schedules service (controller uses this)
 builder.Services.AddScoped<ScheduleService>();
+
+// Correct casing:
+builder.Services.AddHttpContextAccessor();
+// If you implemented CurrentUser in Medlog.Api.Services:
+builder.Services.AddScoped<Medlog.Domain.Abstractions.Services.ICurrentUser, Medlog.Api.Services.CurrentUser>();
 
 // ── Auth (JWT) ────────────────────────────────────────────────────────────────
 Console.WriteLine("▶ 5. Configure JWT AuthN");
@@ -117,17 +129,14 @@ app.UseExceptionHandler(cfg =>
 
         if (ex is UnauthorizedAccessException uae)
         {
-            // Console only: which branch failed (safe to log on server)
             Console.WriteLine($"AUTH 401: reason={uae.Message}");
-
             ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
             await ctx.Response.WriteAsJsonAsync(new { error = "Invalid credentials." });
-            return; // don't rethrow
+            return;
         }
     });
 });
 
-// ── Pipeline ─────────────────────────────────────────────────────────────────
 app.UseSwagger();
 app.UseSwaggerUI();
 

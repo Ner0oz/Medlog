@@ -1,24 +1,21 @@
 using Medlog.Domain.Abstractions.Repositories;
 using Medlog.Domain.Entities;
 using Medlog.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace Medlog.Infrastructure.Repositories;
 
-public sealed class UserProfileRepository(MedlogDbContext db) : IUserProfileRepository
+public sealed class UserProfileRepository : IUserProfileRepository
 {
-    public async Task<UserProfile> GetOrCreateAsync(Guid userId, CancellationToken ct)
-    {
-        var p = await db.UserProfiles.FindAsync([userId], ct);
-        if (p is not null) return p;
-        p = new UserProfile(userId);
-        db.UserProfiles.Add(p);
-        await db.SaveChangesAsync(ct);
-        return p;
-    }
+    private readonly MedlogDbContext _db;
+    public UserProfileRepository(MedlogDbContext db) => _db = db;
 
-    public async Task UpdateAsync(UserProfile profile, CancellationToken ct)
+    public Task<UserProfile> GetAsync(Guid userId, CancellationToken ct) =>
+        _db.UserProfiles.AsNoTracking().SingleAsync(p => p.UserId == userId, ct);
+
+    public async Task AddAsync(UserProfile profile, CancellationToken ct)
     {
-        db.UserProfiles.Update(profile);
-        await db.SaveChangesAsync(ct);
+        await _db.UserProfiles.AddAsync(profile, ct);
+        await _db.SaveChangesAsync(ct);
     }
 }
