@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, Image, TextInput, TouchableOpacity, Dimensions,
-  StyleSheet, KeyboardAvoidingView, Platform, Alert, ActivityIndicator
+  StyleSheet, KeyboardAvoidingView, Platform, ActivityIndicator
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -40,8 +40,8 @@ const handleLogin = async () => {
 
     const token =
       data?.accessToken ??
-      data?.jwt ??
       data?.token ??
+      data?.jwt ??
       data?.result?.accessToken ??
       null;
 
@@ -54,9 +54,15 @@ const handleLogin = async () => {
     await AsyncStorage.setItem("auth_token", String(token));
     api.defaults.headers.common.Authorization = `Bearer ${token}`;
 
-    // 3) Fetch profile and update context
-    const profile = await getProfile();
-    setUser(profile);
+// 3) Fetch profile and update context
+try {
+  const profile = await getProfile();
+  setUser(profile ?? null);
+} catch (err) {
+  console.warn("Failed to fetch profile after login:", err);
+  setUser(null);
+}
+
 
     // 4) Redirect
     router.replace("./home");

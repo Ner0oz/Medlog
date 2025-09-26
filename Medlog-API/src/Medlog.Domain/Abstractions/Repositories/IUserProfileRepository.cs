@@ -4,6 +4,8 @@ namespace Medlog.Domain.Abstractions.Repositories;
 
 public interface IUserProfileRepository
 {
-    Task<UserProfile> GetOrCreateAsync(Guid userId, CancellationToken ct);
-    Task UpdateAsync(UserProfile profile, CancellationToken ct);
+    Task<UserProfile> GetAsync(Guid userId, CancellationToken ct);
+
+    
+    Task AddAsync(UserProfile profile, CancellationToken ct);
 }

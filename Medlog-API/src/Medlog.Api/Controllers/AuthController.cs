@@ -8,8 +8,12 @@ using Medlog.Application.Auth.DTOs;
 public sealed class AuthController(IMediator mediator) : ControllerBase
 {
     [HttpPost("signup")]
-    public Task<AuthResponse> Signup([FromBody] SignupRequest body)
-        => mediator.Send(new Signup(body));
+    [ProducesResponseType(typeof(AuthResponseWithProfile), StatusCodes.Status201Created)]
+    public async Task<ActionResult<AuthResponseWithProfile>> Signup([FromBody] SignupRequest body)
+    {
+        var result = await mediator.Send(new Signup(body));
+        return Created(string.Empty, result);
+    }
 
     [HttpPost("login")]
     public Task<AuthResponse> Login([FromBody] LoginRequest body)
