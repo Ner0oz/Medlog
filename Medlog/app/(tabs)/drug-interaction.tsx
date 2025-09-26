@@ -90,6 +90,8 @@ export default function DrugInteraction() {
                             style={styles.inputField}
                             placeholder="أدخل اسم الدواء"
                             value={input}
+                            placeholderTextColor={"#007AC2"}
+                            textAlign='right'
                             onChangeText={setInput}
                             blurOnSubmit={true} // allows onSubmitEditing to trigger even in multiline
                             onSubmitEditing={() => {
@@ -149,36 +151,6 @@ export default function DrugInteraction() {
                 ) : null}
             </ScrollView>
 
-            {/* Bottom Nav */}
-            <View style={styles.bottomNavWrapper}>
-                <View style={styles.bottomNav}>
-                    <NavItem
-                        label="الرئيسية"
-                        icon={<Ionicons name="chatbubble-ellipses-outline" size={22} />}
-                        active={active === 0}
-                        onPress={() => setActive(0)}
-                    />
-                    <NavItem
-                        label="الخدمات"
-                        icon={<Ionicons name="grid-outline" size={22} />}
-                        active={active === 1}
-                        onPress={() => setActive(1)}
-                    />
-                    <NavItem
-                        label="فحص التفاعلات"
-                        icon={<MaterialCommunityIcons name="clipboard-plus-outline" size={22} />}
-                        active={active === 2}
-                        onPress={() => setActive(2)}
-                    />
-                    <NavItem
-                        label="حسابي"
-                        icon={<Ionicons name="person-outline" size={22} />}
-                        active={active === 3}
-                        onPress={() => setActive(3)}
-                    />
-                </View>
-            </View>
-
             {/* Home Indicator */}
             <View style={styles.homeIndicator} />
         </View>
@@ -186,30 +158,6 @@ export default function DrugInteraction() {
 
 }
 
-/* Bottom Nav Item */
-function NavItem({
-    label,
-    icon,
-    active,
-    onPress,
-}: {
-    label: string;
-    icon: React.ReactElement<any>;
-    active: boolean;
-    onPress: () => void;
-}) {
-    return (
-        <TouchableOpacity style={styles.navItem} activeOpacity={0.7} onPress={onPress}>
-            <View style={styles.navIcon}>
-                {React.cloneElement(icon, { color: active ? "#007AC2" : "#9CA3AF" })}
-            </View>
-            <Text style={[styles.navLabel, active && { color: "#007AC2", fontWeight: "700" }]}>
-                {label}
-            </Text>
-            <View style={[styles.navUnderline, active ? { opacity: 1 } : { opacity: 0 }]} />
-        </TouchableOpacity>
-    );
-}
 
 /* Styles */
 const { width } = Dimensions.get("window");
@@ -358,38 +306,6 @@ const styles = StyleSheet.create({
     severityBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
     severityText: { color: "#fff", fontWeight: "700" },
     description: { fontSize: 14, color: "#4B5563" },
-
-    /* Bottom Nav */
-    bottomNavWrapper: {
-        position: "absolute",
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: "#FFFFFF",
-        borderTopWidth: 1,
-        borderTopColor: "#E5E7EB",
-    },
-    bottomNav: {
-        height: scale(64),
-        flexDirection: "row-reverse",
-        alignItems: "center",
-        justifyContent: "space-around",
-        paddingHorizontal: scale(12),
-    },
-    navItem: {
-        alignItems: "center",
-        justifyContent: "center",
-        flex: 1,
-    },
-    navIcon: { marginBottom: 4 },
-    navLabel: { fontSize: 12, color: "#9CA3AF" },
-    navUnderline: {
-        marginTop: 4,
-        width: scale(48),
-        height: 3,
-        borderRadius: 3,
-        backgroundColor: "#007AC2",
-    },
 
     /* Home Indicator */
     homeIndicator: {

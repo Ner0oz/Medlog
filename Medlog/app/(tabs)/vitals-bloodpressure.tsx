@@ -98,35 +98,6 @@ export default function VitalsBloodPressure() {
                 </TouchableOpacity>
             </View>
 
-            {/* Bottom Nav */}
-            <View style={styles.bottomNavWrapper}>
-                <View style={styles.bottomNav}>
-                    <NavItem
-                        label="الرئيسية"
-                        icon={<Ionicons name="chatbubble-ellipses-outline" size={22} />}
-                        active={active === 0}
-                        onPress={() => setActive(0)}
-                    />
-                    <NavItem
-                        label="الخدمات"
-                        icon={<Ionicons name="grid-outline" size={22} />}
-                        active={active === 1}
-                        onPress={() => setActive(1)}
-                    />
-                    <NavItem
-                        label="فحص التفاعلات"
-                        icon={<MaterialCommunityIcons name="clipboard-plus-outline" size={22} />}
-                        active={active === 2}
-                        onPress={() => setActive(2)}
-                    />
-                    <NavItem
-                        label="حسابي"
-                        icon={<Ionicons name="person-outline" size={22} />}
-                        active={active === 3}
-                        onPress={() => setActive(3)}
-                    />
-                </View>
-            </View>
 
             {/* Home Indicator */}
             <View style={styles.homeIndicator} />
@@ -134,16 +105,6 @@ export default function VitalsBloodPressure() {
     );
 }
 
-/* Bottom Nav Item */
-function NavItem({ label, icon, active, onPress }: { label: string; icon: React.ReactElement<any>; active: boolean; onPress: () => void }) {
-    return (
-        <TouchableOpacity style={styles.navItem} activeOpacity={0.7} onPress={onPress}>
-            <View style={styles.navIcon}>{React.cloneElement(icon, { color: active ? '#007AC2' : '#9CA3AF' })}</View>
-            <Text style={[styles.navLabel, active && { color: '#007AC2', fontWeight: '700' }]}>{label}</Text>
-            <View style={[styles.navUnderline, active ? { opacity: 1 } : { opacity: 0 }]} />
-        </TouchableOpacity>
-    );
-}
 
 /* Styles */
 const { width } = Dimensions.get('window');
@@ -222,14 +183,7 @@ const styles = StyleSheet.create({
     bottomCircleBig: { position: 'absolute', right: -scale(20), bottom: -scale(60), width: scale(200), height: scale(200), borderRadius: scale(100), backgroundColor: '#007bc287', opacity: 0.9 },
     bottomCircleSmall: { position: 'absolute', right: -scale(90), bottom: -scale(10), width: scale(180), height: scale(180), borderRadius: scale(90), backgroundColor: '#007AC2' },
 
-    /* Bottom Nav */
-    bottomNavWrapper: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E5E7EB' },
-    bottomNav: { height: scale(64), flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: scale(12) },
-    navItem: { alignItems: 'center', justifyContent: 'center', flex: 1 },
-    navIcon: { marginBottom: 4 },
-    navLabel: { fontSize: 12, color: '#9CA3AF' },
-    navUnderline: { marginTop: 4, width: scale(48), height: 3, borderRadius: 3, backgroundColor: '#007AC2' },
-
+   
     /* Home Indicator */
     homeIndicator: { position: 'absolute', bottom: scale(4), alignSelf: 'center', width: scale(140), height: scale(5), borderRadius: scale(3), backgroundColor: '#D1D5DB' },
 });
