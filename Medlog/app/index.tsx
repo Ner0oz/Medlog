@@ -1,44 +1,22 @@
-// import WelcomeScreen from "../screens/WelcomeScreen";
-// export default function WelcomeScreen();
-
-// import DrugCalendarScreen from "../screens/DrugCalendarScreen";
-
-// export default function Page() {
-//   return <DrugCalendarScreen />;
-// }
-
-
-
-// import React from 'react';
-// import TemplateScreen from '../screens/TemplateScreen';
-
-// export default function Index() {
-//   return <TemplateScreen />;
-// }
-// import ServicesScreen from '../screens/ServicesScreen';
-// export default function Index(){ return <ServicesScreen />; }
-
 // app/index.js
-// import React from 'react';
-// import { Stack } from 'expo-router';
-// import ServicesScreen from '../screens/ServicesScreen';
+import { Redirect } from "expo-router";
+import { useUser } from "../contexts/UserContext";
+import { ActivityIndicator, View } from "react-native";
 
-// export default function Index() {
-//   return (
-//     <>
-//       <Stack.Screen options={{ headerShown: false }} />
-//       <ServicesScreen />
-//     </>
-//   );
-// }
+export default function Index() {
+  const { user, loading } = useUser();
 
-// import ServicesScreen from "../screens/ServicesScreen";
-// export default function Page() {
-//   return <ServicesScreen/>;
-// }
-import { Redirect } from 'expo-router';
-export default function Index() { return <Redirect href="./login" />; }
+  if (loading) {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+        <ActivityIndicator size="large" />
+      </View>
+    );
+  }
 
-
-
-
+  if (user) {
+    return <Redirect href="./home" />;
+  } else {
+    return <Redirect href="./login" />;
+  }
+}
