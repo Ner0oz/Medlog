@@ -1,11 +1,7 @@
 // app/(main)/drug-interaction.tsx
 import React from 'react';
-import { View, Text } from 'react-native';
+import DrugInteractionScreen from '../../screens/DrugInteractionScreen';
 
-export default function DrugInteractionScreen() {
-  return (
-    <View>
-      <Text>Drug Interaction</Text>
-    </View>
-  );
+export default function DrugInteractionRoute() {
+  return <DrugInteractionScreen />;
 }
