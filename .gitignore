@@ -61,6 +61,8 @@ appsettings.Local.json
 .DS_Store
 Thumbs.db
 
+# API URL
+api.local.js
 
 app-example
 

@@ -17,7 +17,7 @@ static string? GetOpt(string[] args, string key)
 // ----------------- Config (args → env → default) -----------------
 var zipPath = GetOpt(args, "zip")
            ?? Environment.GetEnvironmentVariable("DRUGBANK_ZIP")
-           ?? "/absolute/path/to/Drugbank-Data/drugbank_all_full_database.xml.zip";
+           ?? "/home/ner0/Projects/Senior-Project---Medlog/Drugbank-Data/drugbank_all_full_database.xml.zip";
 
 var pgConn  = GetOpt(args, "conn")
            ?? Environment.GetEnvironmentVariable("PG_CONN")
@@ -55,20 +55,15 @@ static string Norm(string s)
 }
 
 static int Rank(string sev) => sev switch { "high" => 3, "moderate" => 2, "low" => 1, _ => 0 };
-static string MaxSev(string a, string b) => Rank(a) >= Rank(b) ? a : b;
 
+// ✅ New policy: prefer explicit field; description never escalates it
 static string ClassifyTokens(string text)
 {
     var t = text.ToLowerInvariant();
 
-    // HIGH — strong red flags / contraindications / serious outcomes
-    if (t.Contains("contraindicat") || t.Contains("do not use") || t.Contains("avoid combination") || t.Contains("avoid concomitant") ||
-        t.Contains("not recommended together") || t.Contains("life-threatening") || t.Contains("fatal") ||
-        t.Contains("major") || t.Contains("severe") || t.Contains("significant and clinically relevant") ||
-        (t.Contains("bleeding") && (t.Contains("increase") || t.Contains("risk") || t.Contains("enhance"))) ||
-        (t.Contains("qt prolong") && (t.Contains("increase") || t.Contains("risk") || t.Contains("torsade"))) ||
-        t.Contains("respiratory depression") || (t.Contains("cns depress") && t.Contains("increase")))
-        return "high";
+    // LOW — explicit minor / not clinically significant
+    if (t.Contains("minor") || t.Contains("no clinically significant") || t.Contains("unlikely to be clinically significant"))
+        return "low";
 
     // MODERATE — monitor/adjust/caution patterns
     if (t.Contains("moderate") || t.Contains("monitor") || t.Contains("close monitoring") ||
@@ -81,18 +76,30 @@ static string ClassifyTokens(string text)
         t.Contains("qt prolong"))
         return "moderate";
 
-    // LOW — explicitly minor
-    if (t.Contains("minor") || t.Contains("no clinically significant") || t.Contains("unlikely to be clinically significant"))
-        return "low";
+    // HIGH — strong contraindications / life-threatening cues
+    if (t.Contains("contraindicat") || t.Contains("do not use") || t.Contains("avoid combination") || t.Contains("avoid concomitant") ||
+        t.Contains("not recommended together") || t.Contains("life-threatening") || t.Contains("fatal") ||
+        t.Contains("torsade") || t.Contains("respiratory depression"))
+        return "high";
 
     return "unknown";
 }
 
 static string MapSeverity(string? sevText, string? desc)
 {
-    var s1 = string.IsNullOrWhiteSpace(sevText) ? "unknown" : ClassifyTokens(sevText);
-    var s2 = string.IsNullOrWhiteSpace(desc)    ? "unknown" : ClassifyTokens(desc);
-    return MaxSev(s1, s2);
+    // 1) If DrugBank provides a severity-ish field, classify it and trust it.
+    if (!string.IsNullOrWhiteSpace(sevText))
+    {
+        var s1 = ClassifyTokens(sevText);
+        if (s1 != "unknown") return s1;
+    }
+    // 2) Otherwise (no explicit field), derive from description.
+    if (!string.IsNullOrWhiteSpace(desc))
+    {
+        var s2 = ClassifyTokens(desc);
+        if (s2 != "unknown") return s2;
+    }
+    return "unknown";
 }
 
 static string Shorten(string? s, int max) => string.IsNullOrEmpty(s) ? "" : (s!.Length > max ? s[..max] + "…" : s);
@@ -237,8 +244,6 @@ void ProcessDrug(XmlReader sub)
             continue;
         }
 
-        // Do NOT have a generic sub.Skip() here; let the reader enter wrappers like <drug-interactions>
-        // If you want, explicitly allow the wrapper:
         if (ln == "drug-interactions") { continue; }
     }
 
@@ -260,14 +265,6 @@ void ProcessDrug(XmlReader sub)
         nameRows.Add((primaryId, n));
     }
 
-    // DEBUG: print a few partners seen for the two drugs of interest
-    if (primaryId == dbgA || primaryId == dbgB)
-    {
-        Console.WriteLine($"DEBUG partners found in XML for {primaryId} (count={ix.Count}):");
-        foreach (var (pidX, _, _) in ix.Take(15))
-            Console.WriteLine($"  -> {pidX}");
-    }
-
     // interactions (keep raw ids for now; canonicalize later)
     foreach (var (pidRaw, desc, sevText) in ix)
     {
@@ -278,6 +275,7 @@ void ProcessDrug(XmlReader sub)
 
         if (interactionsRaw.TryGetValue(key, out var cur))
         {
+            // keep stronger explicit/derived severity; never escalate above explicit once set
             if (Rank(sev) > Rank(cur.sev))
                 interactionsRaw[key] = (sev, Shorten(desc, maxSummaryLen));
         }
@@ -322,13 +320,6 @@ while (reader.Read())
 sw.Stop();
 Console.WriteLine($"Parsing done in {sw.Elapsed}. Drugs={drugCount:N0}, Names={nameRows.Count:N0}, RawPairs={interactionsRaw.Count:N0}");
 
-// Optional debug: counts touching the debug IDs
-var rawTouchA = interactionsRaw.Keys.Count(k => k.a == dbgA || k.b == dbgA);
-var rawTouchB = interactionsRaw.Keys.Count(k => k.a == dbgB || k.b == dbgB);
-Console.WriteLine($"DEBUG raw touch counts: {dbgA}={rawTouchA}, {dbgB}={rawTouchB}");
-bool rawHasDbg = interactionsRaw.ContainsKey((dbgA, dbgB)) || interactionsRaw.ContainsKey((dbgB, dbgA));
-Console.WriteLine($"DEBUG raw contains {dbgA}↔{dbgB}? {rawHasDbg}");
-
 // ----------------- Canonicalize to primary IDs (tolerant) -----------------
 Console.WriteLine("Canonicalizing interaction pairs…");
 string Canon(string id) => aliasToPrimary.TryGetValue(id, out var prim) ? prim : id;
@@ -368,16 +359,6 @@ Console.WriteLine(
     $"Canonical pairs: unique={interactions.Count:N0}, keptNew={keptPairs:N0}, " +
     $"mergedStronger={mergedStronger:N0}, dropSame={dropSame:N0}, fromRaw={totalRaw:N0}");
 
-// Optional debug: ensure the pair still exists after canonicalization
-var ca = string.CompareOrdinal(dbgA, dbgB) < 0 ? dbgA : dbgB;
-var cb = ca == dbgA ? dbgB : dbgA;
-var canTouchA = interactions.Keys.Count(k => k.a == dbgA || k.b == dbgA);
-var canTouchB = interactions.Keys.Count(k => k.a == dbgB || k.b == dbgB);
-Console.WriteLine($"DEBUG canonical touch counts: {dbgA}={canTouchA}, {dbgB}={canTouchB}");
-Console.WriteLine($"DEBUG canonical first partners for {dbgA}: {string.Join(", ", interactions.Keys.Where(k => k.a == dbgA || k.b == dbgA).Select(k => k.a == dbgA ? k.b : k.a).Take(10))}");
-Console.WriteLine($"DEBUG canonical first partners for {dbgB}: {string.Join(", ", interactions.Keys.Where(k => k.a == dbgB || k.b == dbgB).Select(k => k.a == dbgB ? k.b : k.a).Take(10))}");
-Console.WriteLine($"DEBUG canonical contains {dbgA}↔{dbgB}? {interactions.ContainsKey((ca, cb))}");
-
 // --- SAFETY FILL: ensure every referenced ID in interactions exists in idToName (drugs) ---
 int added = 0;
 foreach (var (a, b) in interactions.Keys)
@@ -386,7 +367,6 @@ foreach (var (a, b) in interactions.Keys)
     if (!idToName.ContainsKey(b)) { idToName[b] = b; added++; }
 }
 Console.WriteLine($"Safety fill: added {added} missing drug IDs so FKs won't fail.");
-
 
 // ----------------- DB: ensure tables/types/indexes -----------------
 Console.WriteLine("Connecting to Postgres…");

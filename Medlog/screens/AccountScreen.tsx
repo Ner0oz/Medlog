@@ -5,7 +5,6 @@ import {
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import Avatar from '../app/assets/images/avatar.png';
 
 const { width } = Dimensions.get('window');
 const BASE = 375;
