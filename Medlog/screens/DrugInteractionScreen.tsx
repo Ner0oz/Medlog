@@ -1,6 +1,6 @@
 // screens/DrugInteractionScreen.tsx
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Dimensions,
   LayoutChangeEvent,
@@ -13,7 +13,10 @@ import {
   ActivityIndicator,
   I18nManager,
   Platform,
+  Image,
 } from 'react-native';
+
+import TopBar from '../components/TopBar';
 import { fetchDrugInteractions, severityUi, DrugInteraction } from '../services/drugInteractions';
 
 /* ---- Layout helpers ---- */
@@ -21,7 +24,13 @@ const { width: SCREEN_W } = Dimensions.get('window');
 const BASE = 375;
 const scale = (n: number) => (SCREEN_W / BASE) * n;
 
+const TOPBAR_H = scale(92);
+const TABS_H = scale(48);
+
+type TabKey = 'search' | 'mine';
+
 export default function DrugInteractionScreen() {
+  const [activeTab, setActiveTab] = useState<TabKey>('search');
   const [drugs, setDrugs] = useState<string[]>([]);
   const [input, setInput] = useState('');
   const [inputHeight, setInputHeight] = useState(0);
@@ -30,10 +39,11 @@ export default function DrugInteractionScreen() {
   const [apiError, setApiError] = useState<string | null>(null);
   const [apiInteractions, setApiInteractions] = useState<DrugInteraction[]>([]);
 
-  // Debounce API calls when drugs change (and at least 2 entered)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    if (activeTab !== 'search') return;
+
     if (debounceRef.current) clearTimeout(debounceRef.current);
 
     if (drugs.length < 2) {
@@ -52,9 +62,7 @@ export default function DrugInteractionScreen() {
         setApiInteractions(data);
         setLoading(false);
       } catch (e: any) {
-        // show a useful message
-        const msg = e?.message || 'حدث خطأ أثناء الاتصال بالخادم. حاول مرة أخرى.';
-        setApiError(msg);
+        setApiError(e?.message || 'حدث خطأ أثناء الاتصال بالخادم. حاول مرة أخرى.');
         setLoading(false);
       }
     }, 350);
@@ -62,9 +70,8 @@ export default function DrugInteractionScreen() {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [drugs]);
+  }, [drugs, activeTab]);
 
-  // cards to render = what the API said (no fallback)
   const interactionsForUi = apiInteractions;
 
   const onInputLayout = (e: LayoutChangeEvent) => setInputHeight(e.nativeEvent.layout.height + 8);
@@ -79,124 +86,226 @@ export default function DrugInteractionScreen() {
 
   return (
     <View style={styles.container}>
-      {/* decorations */}
-      <View style={styles.topCircleBig} />
-      <View style={styles.topCircleSmall} />
+      {/* TopBar */}
+      <View style={styles.topBarWrap}>
+      <TopBar title="تفاعلات الأدوية" />
+      </View>
+
+      {/* Tabs row (لاصقة بالتوب بار) */}
+      <View style={styles.tabsWrap}>
+      <TabItem
+        label="بحث عن التفاعلات"
+        icon={<Ionicons name="search" size={18} color={activeTab === 'search' ? '#007AC2' : '#6C737F'} />}
+        active={activeTab === 'search'}
+        onPress={() => setActiveTab('search')}
+      />
+      <TabItem
+        label="تفاعلات أدويتي"
+        icon={<Ionicons name="git-compare-outline" size={18} color={activeTab === 'mine' ? '#007AC2' : '#6C737F'} />}
+        active={activeTab === 'mine'}
+        onPress={() => setActiveTab('mine')}
+      />
+      </View>
+
+      {/* زينة */}
       <View style={styles.bottomCircleBig} />
       <View style={styles.bottomCircleSmall} />
 
-      {/* input */}
+      {/* Search input (فقط في تبويب البحث) */}
+      {activeTab === 'search' && (
       <View style={styles.inputWrapper} onLayout={onInputLayout}>
         <View style={styles.inputContainer}>
-          <View style={styles.pillsWrapper}>
-            {drugs.map((drug, index) => (
-              <View key={`${drug}-${index}`} style={styles.drugPill}>
-                <Text style={styles.drugText} numberOfLines={1} ellipsizeMode="tail">{drug}</Text>
-                <TouchableOpacity onPress={() => setDrugs(drugs.filter((_, i) => i !== index))}>
-                  <Text style={styles.deleteX}>×</Text>
-                </TouchableOpacity>
-              </View>
-            ))}
-            <TextInput
-              style={styles.inputField}
-              placeholder="أدخل اسم الدواء"
-              value={input}
-              placeholderTextColor={'#007AC2'}
-              textAlign="right"
-              onChangeText={setInput}
-              blurOnSubmit
-              onSubmitEditing={addDrug}
-              returnKeyType="done"
-            />
-            <TouchableOpacity style={styles.cameraInside} activeOpacity={0.7}>
-              <Ionicons name="camera-outline" size={28} color="#007AC2" />
-            </TouchableOpacity>
+        <View style={styles.pillsWrapper}>
+          {drugs.map((drug, index) => (
+          <View key={`${drug}-${index}`} style={styles.drugPill}>
+            <Text style={styles.drugText} numberOfLines={1} ellipsizeMode="tail">{drug}</Text>
           </View>
+          ))}
+          <TextInput
+          style={styles.inputField}
+          placeholder="أدخل اسم الدواء"
+          value={input}
+          placeholderTextColor={'#007AC2'}
+          textAlign="right"
+          onChangeText={setInput}
+          blurOnSubmit
+          onSubmitEditing={addDrug}
+          returnKeyType="done"
+          />
+        </View>
 
-          <TouchableOpacity onPress={addDrug} style={styles.addBtn} activeOpacity={0.8}>
-            <Text style={styles.addBtnText}>إضافة</Text>
-          </TouchableOpacity>
+        <TouchableOpacity onPress={addDrug} style={styles.addBtn} activeOpacity={0.8}>
+          <Text style={styles.addBtnText}>إضافة</Text>
+        </TouchableOpacity>
         </View>
       </View>
+      )}
 
-      {/* cards */}
+      {/* Content */}
+      {activeTab === 'search' ? (
       <ScrollView
-        style={[styles.cardsWrapper, { marginTop: inputHeight }]}
+        style={[styles.cardsWrapper, { marginTop: activeTab === 'search' ? inputHeight : 0 }]}
         contentContainerStyle={{ paddingBottom: scale(120) }}
         showsVerticalScrollIndicator={false}
       >
         {drugs.length >= 2 ? (
-          loading ? (
-            <View style={{ paddingTop: 24, alignItems: 'center' }}>
-              <ActivityIndicator />
-              <Text style={{ marginTop: 8, color: '#4B5563' }}>جارِ التحقق من التداخلات…</Text>
-            </View>
-          ) : apiError ? (
-            <Text style={{ color: '#DC2626', textAlign: 'center', marginTop: 20 }}>{apiError}</Text>
-          ) : interactionsForUi.length > 0 ? (
-            interactionsForUi.map((inter, idx) => {
-              const sev = severityUi[inter.severity];
-              return (
-                <View key={`${inter.drug1}-${inter.drug2}-${idx}`} style={styles.card}>
-                  <View style={styles.cardContent}>
-                    <View style={styles.leftSection}>
-                      <Text
-                        style={styles.drugName}
-                        numberOfLines={1}
-                        ellipsizeMode="tail"
-                        // iOS: auto-shrink if too long
-                        {...(Platform.OS === 'ios' ? { adjustsFontSizeToFit: true, minimumFontScale: 0.7 } : {})}
-                      >
-                        {inter.drug1}
-                      </Text>
+        loading ? (
+          <View style={{ paddingTop: 24, alignItems: 'center' }}>
+          <ActivityIndicator />
+          <Text style={{ marginTop: 8, color: '#4B5563' }}>جارِ التحقق من التداخلات…</Text>
+          </View>
+        ) : apiError ? (
+          <Text style={{ color: '#DC2626', textAlign: 'center', marginTop: 20 }}>{apiError}</Text>
+        ) : interactionsForUi.length > 0 ? (
+          interactionsForUi.map((inter, idx) => {
+          const sev = severityUi[inter.severity];
+          return (
+            <View key={`${inter.drug1}-${inter.drug2}-${idx}`} style={styles.card}>
+            <View style={styles.cardContent}>
+              <View style={styles.leftSection}>
+              <Text
+                style={styles.drugName}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                {...(Platform.OS === 'ios' ? { adjustsFontSizeToFit: true, minimumFontScale: 0.7 } : {})}
+              >
+                {inter.drug1}
+              </Text>
 
-                      <View style={styles.iconSeverity}>
-                        <Ionicons name="swap-vertical-outline" size={52} color="#007AC2" />
-                        <View style={[styles.severityBadge, { backgroundColor: sev.color }]}>
-                          <Text style={styles.severityText}>{sev.label}</Text>
-                        </View>
-                      </View>
-
-                      <Text
-                        style={styles.drugName}
-                        numberOfLines={1}
-                        ellipsizeMode="tail"
-                        {...(Platform.OS === 'ios' ? { adjustsFontSizeToFit: true, minimumFontScale: 0.7 } : {})}
-                      >
-                        {inter.drug2}
-                      </Text>
-                    </View>
-
-                    <View style={styles.rightSection}>
-                      <Text style={styles.description} numberOfLines={5} ellipsizeMode="tail">
-                        {inter.description || `قد يحدث تفاعل بين ${inter.drug1} و ${inter.drug2}.`}
-                      </Text>
-                    </View>
-                  </View>
+              <View style={styles.iconSeverity}>
+                <Ionicons name="swap-vertical-outline" size={52} color="#007AC2" />
+                <View style={[styles.severityBadge, { backgroundColor: sev.color }]}>
+                <Text style={styles.severityText}>{sev.label}</Text>
                 </View>
-              );
-            })
-          ) : (
-            <Text style={{ color: 'gray', textAlign: 'center', marginTop: 20 }}>لا يوجد أي تعارضات</Text>
-          )
+              </View>
+
+              <Text
+                style={styles.drugName}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                {...(Platform.OS === 'ios' ? { adjustsFontSizeToFit: true, minimumFontScale: 0.7 } : {})}
+              >
+                {inter.drug2}
+              </Text>
+              </View>
+
+              <View style={styles.rightSection}>
+              <Text style={styles.description} numberOfLines={5} ellipsizeMode="tail">
+                {inter.description || `قد يحدث تفاعل بين ${inter.drug1} و ${inter.drug2}.`}
+              </Text>
+              </View>
+            </View>
+            </View>
+          );
+          })
+        ) : (
+          <Text style={{ color: 'gray', textAlign: 'center', marginTop: 20 }}>لا يوجد أي تعارضات</Text>
+        )
         ) : null}
       </ScrollView>
-
-      <View style={styles.homeIndicator} />
+      ) : (
+      // تبويب "تفاعلات أدويتي" — Empty State (الصورة بالوسط تمامًا)
+      <View style={styles.emptyArea}>
+        <Image
+        // ✅ مسار الصورة الصحيح: assets/images/search.png
+        source={require('../assets/images/search.png')}
+        style={{ width: scale(220), height: scale(220), resizeMode: 'contain' }}
+        />
+        <Text style={styles.emptyText}>لا يوجد تفاعلات بين أدويتك</Text>
+      </View>
+      )}
     </View>
   );
 }
 
-/* Styles */
+/* -------- Tabs Item -------- */
+function TabItem({
+  label, icon, active, onPress,
+}: { label: string; icon: React.ReactNode; active: boolean; onPress: () => void }) {
+  return (
+    <TouchableOpacity activeOpacity={0.8} onPress={onPress} style={styles.tabItem}>
+<View style={[styles.tabInner, { flexDirection: I18nManager.isRTL ? 'row' : 'row-reverse' }]}>
+  {icon}
+  <Text style={[styles.tabText, { color: active ? '#007AC2' : '#1F2A37' }]}>{label}</Text>
+</View>
+
+      {/* underline ثابت دائمًا — ما يرفع أو ينزل العنصر */}
+      <View
+        style={[
+          styles.tabUnderline,
+          { opacity: active ? 1 : 0 } // نخفيه بدون ما نغير الارتفاع
+        ]}
+      />
+    </TouchableOpacity>
+  );
+}
+
+/* -------- Styles -------- */
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F4F7F9', alignItems: 'center' },
 
-  topCircleBig: { position: 'absolute', top: -scale(90), left: -scale(140), width: scale(240), height: scale(240), borderRadius: scale(120), backgroundColor: '#007AC2' },
-  topCircleSmall: { position: 'absolute', top: -scale(120), left: scale(20), width: scale(200), height: scale(200), borderRadius: scale(100), backgroundColor: '#007bc287', opacity: 0.9 },
-  bottomCircleBig: { position: 'absolute', right: -scale(20), bottom: -scale(60), width: scale(200), height: scale(200), borderRadius: scale(100), backgroundColor: '#007bc287', opacity: 0.9 },
-  bottomCircleSmall: { position: 'absolute', right: -scale(90), bottom: -scale(10), width: scale(180), height: scale(180), borderRadius: scale(90), backgroundColor: '#007AC2' },
+  topBarWrap: {
+    position: 'absolute',
+    top: 0, left: 0, right: 0,
+    height: TOPBAR_H,
+    zIndex: 20,
+  },
 
-  inputWrapper: { position: 'absolute', top: scale(80), left: 16, right: 16, zIndex: 10 },
+  /* Tabs bar */
+  tabsWrap: {
+    position: 'absolute',
+    top: TOPBAR_H,
+    left: 0,
+    right: 0,
+    height: TABS_H,
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    zIndex: 15,
+    borderBottomWidth: 1,               // ✅ بوردر واضح
+    borderBottomColor: '#D2D6DB',       // ✅ اللون المطلوب
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',           // وسط رأسيًا
+  },
+  tabInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingBottom: 8,                   // مسافة صغيرة فوق الخط
+  },
+  tabText: { fontSize: 14, fontWeight: '600' },
+
+  // underline ثابت بأسفل التاب (بدون تغيير الارتفاع)
+  tabUnderline: {
+    position: 'absolute',
+    bottom: 0,
+    height: 2,
+    width: '40%',                       // تحت الكلمة تقريبًا (قصير)
+    backgroundColor: '#007AC2',
+    borderRadius: 2,
+    alignSelf: 'center',
+  },
+
+  bottomCircleBig: {
+    position: 'absolute', right: -scale(20), bottom: -scale(130),
+    width: scale(200), height: scale(200), borderRadius: scale(100),
+    backgroundColor: '#007bc287', opacity: 0.9
+  },
+  bottomCircleSmall: {
+    position: 'absolute', right: -scale(90), bottom: -scale(90),
+    width: scale(180), height: scale(180), borderRadius: scale(90),
+    backgroundColor: '#007AC2'
+  },
+
+  // خانة الإدخال تحت التوب بار + التبويبات
+  inputWrapper: {
+    position: 'absolute',
+    top: TOPBAR_H + TABS_H + scale(12),
+    left: 16, right: 16,
+    zIndex: 10
+  },
   inputContainer: {
     backgroundColor: '#fff',
     borderRadius: 12,
@@ -204,24 +313,31 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
+    borderWidth: 1,                     // ✅ بوردر الصندوق
+    borderColor: '#D2D6DB',             // ✅ اللون المطلوب
   },
   pillsWrapper: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', flex: 1, position: 'relative' },
-  drugPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#e5e7eb', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12, marginRight: 4, marginBottom: 4 },
+  drugPill: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#e5e7eb',
+    paddingHorizontal: 8, paddingVertical: 4,
+    borderRadius: 12, marginRight: 4, marginBottom: 4
+  },
   drugText: { marginRight: 4, fontSize: 14, maxWidth: scale(120) },
   deleteX: { color: 'red', fontWeight: 'bold', fontSize: 14 },
-  inputField: { flex: 1, padding: 8, paddingRight: 44, minWidth: 80, textAlignVertical: 'top' },
-  cameraInside: { position: 'absolute', right: 8, top: '50%', transform: [{ translateY: -18 }] },
+  inputField: { flex: 1, padding: 8, paddingRight: 1, minWidth: 80, textAlignVertical: 'top' },
 
   addBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#007AC2',
-    borderRadius: 8,
-    marginLeft: 8,
+    paddingHorizontal: 12, paddingVertical: 8,
+    backgroundColor: '#007AC2', borderRadius: 8, marginLeft: 8,
   },
   addBtnText: { color: '#fff', fontWeight: '700' },
 
-  cardsWrapper: { flex: 1, width: '100%', paddingHorizontal: 16, paddingTop: scale(100) },
+  cardsWrapper: {
+    flex: 1, width: '100%',
+    paddingHorizontal: 16,
+    paddingTop: TOPBAR_H + TABS_H + scale(32),
+  },
 
   card: { backgroundColor: '#fff', padding: 16, borderRadius: 12, marginBottom: 16, flexDirection: 'column' },
   cardContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -230,17 +346,30 @@ const styles = StyleSheet.create({
   rightSection: { width: '54%' },
 
   drugName: {
-    fontWeight: 'bold',
-    fontSize: 32,
+    fontWeight: 'bold', fontSize: 32,
     textAlign: I18nManager.isRTL ? 'right' : 'left',
-    width: '100%',
-    includeFontPadding: false,
+    width: '100%', includeFontPadding: false,
   },
   iconSeverity: { flexDirection: 'row', alignItems: 'center', marginVertical: 8, gap: 8 },
   severityBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
   severityText: { color: '#fff', fontWeight: '700' },
-
   description: { fontSize: 14, color: '#4B5563', textAlign: I18nManager.isRTL ? 'right' : 'left' },
 
-  homeIndicator: { position: 'absolute', bottom: scale(4), alignSelf: 'center', width: scale(140), height: scale(5), borderRadius: scale(3), backgroundColor: '#D1D5DB' },
+  // منطقة الـ empty state — تغطي من تحت التاب بار إلى أسفل، ومتمركزة
+  emptyArea: {
+    position: 'absolute',
+    top: TOPBAR_H + TABS_H,
+    left: 0, right: 0, bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',           // ✅ في النص بالضبط
+    paddingHorizontal: 16,
+  },
+  emptyText: {
+    marginTop: 8,
+    fontSize: 15,
+    color: '#1F2A37',
+    fontWeight: '600',
+  },
+
+
 });
