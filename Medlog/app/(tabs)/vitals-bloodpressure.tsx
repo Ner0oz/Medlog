@@ -1,189 +1,418 @@
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import React, { useState } from 'react';
-import { Dimensions, Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+// screens/vitals-bloodpressure.tsx
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  Dimensions,
+  Easing,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+  ScrollView,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import TopBar from '../../components/TopBar';
+import { useRouter } from 'expo-router';
 
 export default function VitalsBloodPressure() {
-    const [active, setActive] = useState(1);
-    const [mode, setMode] = useState<'manual' | 'auto'>('auto');
-    const [sys, setSys] = useState('');
-    const [dia, setDia] = useState('');
-    const [pulse, setPulse] = useState('');
-    const BPImage = require("../../assets/images/bloodpressure.png");
+  const router = useRouter();
 
+  // تبويب أعلى: الضغط / السكري
+  const [tab, setTab] = useState<'bp' | 'glucose'>('bp');
 
-    return (
-        <View style={styles.container}>
-            {/* Decorative Circles */}
-            <View style={styles.topCircleBig} />
-            <View style={styles.topCircleSmall} />
-            <View style={styles.bottomCircleBig} />
-            <View style={styles.bottomCircleSmall} />
+  // قياس تلقائي + أنيميشن
+  const [measuring, setMeasuring] = useState(false);
+  const [sys, setSys] = useState<number | null>(118);
+  const [dia, setDia] = useState<number | null>(76);
+  const [pulse, setPulse] = useState<number | null>(72);
 
-            {/* Title */}
-            <Text style={styles.title}>إدارة المؤشرات الحيوية</Text>
+  // مبدّل يدوي / تلقائي
+  const [mode, setMode] = useState<'manual' | 'auto'>('auto');
+  const [mSys, setMSys] = useState('');
+  const [mDia, setMDia] = useState('');
+  const [mPulse, setMPulse] = useState('');
 
-            {/* Vitals Box */}
-            <View style={styles.vitalsBox}>
-                {/* Left: Image */}
+  // أنيميشن نبض الدائرة
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (measuring) {
+      const loop = Animated.loop(
+        Animated.sequence([
+          Animated.timing(scaleAnim, { toValue: 1.08, duration: 600, easing: Easing.ease, useNativeDriver: true }),
+          Animated.timing(scaleAnim, { toValue: 1, duration: 600, easing: Easing.ease, useNativeDriver: true }),
+        ])
+      );
+      loop.start();
+      return () => loop.stop();
+    } else {
+      scaleAnim.stopAnimation();
+      scaleAnim.setValue(1);
+    }
+  }, [measuring]);
 
+  const startMeasurement = () => {
+    if (mode !== 'auto') return;
+    setMeasuring(true);
+    setSys(null);
+    setDia(null);
+    setPulse(null);
+    setTimeout(() => {
+      setSys(118);
+      setDia(76);
+      setPulse(72);
+      setMeasuring(false);
+    }, 3500);
+  };
 
-<Image
-  source={BPImage}
-  style={styles.vitalsImage}
-  resizeMode="contain"
-/>
+  const status =
+    sys != null && dia != null
+      ? sys < 90 || dia < 60
+        ? { label: 'منخفض', color: '#3B82F6' }
+        : sys > 140 || dia > 90
+        ? { label: 'مرتفع', color: '#DC2626' }
+        : { label: 'طبيعي', color: '#16A34A' }
+      : { label: '...', color: '#9CA3AF' };
 
+  return (
+    <View style={styles.screen}>
+     
+                 <View style={styles.bottomCircleBig} />
+                 <View style={styles.bottomCircleSmall} /> {/* TopBar */}
+      <TopBar title="إدارة المؤشرات الحيوية" onBack={() => router.back()} />
 
-                {/* Right: Text */}
-                <View style={styles.vitalsInfo}>
-                    <Text style={styles.vitalsTitle}>الضغط</Text>
-                    <Text style={styles.vitalsStatus}>منخفض، طبيعي، مرتفع</Text>
-                    <View style={styles.vitalsValues}>
-                        <Text style={styles.valueText}>102 mmHg</Text>
-                        <Text style={styles.valueText}>72 mmHg</Text>
-                        <Text style={styles.valueText}>69 bpm</Text>
-                    </View>
-                </View>
+      {/* ===== التبويبات (absolute تحت التوب بار بالضبط) ===== */}
+      <View style={styles.tabsWrap}>
+        <TabItem
+          label="السكري"
+          icon={<Ionicons name="water-outline" size={18} color={tab === 'glucose' ? '#007AC2' : '#6C737F'} />}
+          active={tab === 'glucose'}
+          onPress={() => setTab('glucose')}
+        />
+        <TabItem
+          label="الضغط"
+          icon={<Ionicons name="fitness-outline" size={18} color={tab === 'bp' ? '#007AC2' : '#6C737F'} />}
+          active={tab === 'bp'}
+          onPress={() => setTab('bp')}
+        />
+      </View>
+
+      {/* ===== Scroll: نرفع المحتوى قدْر ارتفاع التبويب عشان ما يتغطّى ===== */}
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {tab === 'bp' && (
+          <View style={styles.content}>
+            {/* الدائرة */}
+            <Animated.View style={[styles.gauge, { borderColor: status.color, transform: [{ scale: scaleAnim }] }]}>
+              {measuring ? (
+                <Text style={styles.measuringText}>جاري القياس...</Text>
+              ) : (
+                <>
+                  <Text style={styles.gaugeValue}>{sys != null && dia != null ? `${sys}/${dia}` : '--/--'}</Text>
+                  <Text style={styles.unit}>mmHg</Text>
+                  <Text style={[styles.statusText, { color: status.color }]}>{status.label}</Text>
+                </>
+              )}
+            </Animated.View>
+
+            {/* مبدّل تلقائي/يدوي */}
+            <View style={styles.modeSwitch}>
+              <Pill active={mode === 'auto'} label="تلقائي" onPress={() => setMode('auto')} />
+              <Pill active={mode === 'manual'} label="يدوي" onPress={() => setMode('manual')} />
             </View>
 
-            {/* Add Information Section */}
-            <View style={styles.addInfoBox}>
-                <Text style={styles.sectionTitle}>إضافة المعلومات</Text>
-                {/* Pill buttons */}
-                <View style={styles.pillWrapper}>
-                    <TouchableOpacity
-                        style={[styles.pill, mode === 'manual' && styles.pillActive]}
-                        onPress={() => setMode('manual')}
-                    >
-                        <Text style={mode === 'manual' ? styles.pillTextActive : styles.pillText}>يدوي</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        style={[styles.pill, mode === 'auto' && styles.pillActive]}
-                        onPress={() => setMode('auto')}
-                    >
-                        <Text style={mode === 'auto' ? styles.pillTextActive : styles.pillText}>تلقائي</Text>
-                    </TouchableOpacity>
-                </View>
+            {/* كروت القيم */}
+            <View style={styles.cardsRow}>
+              <MiniCard label="SYS" value={sys ?? '--'} />
+              <MiniCard label="DIA" value={dia ?? '--'} />
+              <MiniCard label="Pulse" value={pulse != null ? `${pulse} bpm` : '--'} />
+            </View>
 
-                {/* Manual input fields */}
-                {mode === 'manual' && (
-                    <View style={styles.inputFields}>
-                        <TextInput
-                            style={styles.input}
-                            placeholder="SYS (mmHg)"
-                            keyboardType="numeric"
-                            value={sys}
-                            onChangeText={setSys}
-                        />
-                        <TextInput
-                            style={styles.input}
-                            placeholder="DIA (mmHg)"
-                            keyboardType="numeric"
-                            value={dia}
-                            onChangeText={setDia}
-                        />
-                        <TextInput
-                            style={styles.input}
-                            placeholder="Pulse (bpm)"
-                            keyboardType="numeric"
-                            value={pulse}
-                            onChangeText={setPulse}
-                        />
-                    </View>
-                )}
+            {/* إدخال يدوي */}
+            {mode === 'manual' && (
+              <View style={styles.manualBox}>
+                <TextInput
+                  style={styles.input}
+                  placeholder="SYS (mmHg)"
+                  keyboardType="numeric"
+                  value={mSys}
+                  onChangeText={setMSys}
+                  textAlign="right"
+                />
+                <TextInput
+                  style={styles.input}
+                  placeholder="DIA (mmHg)"
+                  keyboardType="numeric"
+                  value={mDia}
+                  onChangeText={setMDia}
+                  textAlign="right"
+                />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Pulse (bpm)"
+                  keyboardType="numeric"
+                  value={mPulse}
+                  onChangeText={setMPulse}
+                  textAlign="right"
+                />
 
-                {/* More details */}
-                <TouchableOpacity>
-                    <Text style={styles.moreDetails}>المزيد من التفاصيل</Text>
+                {/* زر الحفظ بالمنتصف تمامًا داخل الصندوق */}
+                <TouchableOpacity
+                  style={[styles.primaryBtn, styles.primaryBtnInBox, { marginTop: scale(8) }]}
+                  onPress={() => {
+                    const s = Number(mSys);
+                    const d = Number(mDia);
+                    const p = Number(mPulse);
+                    if (!isNaN(s)) setSys(s);
+                    if (!isNaN(d)) setDia(d);
+                    if (!isNaN(p)) setPulse(p);
+                  }}
+                >
+                  <Text style={styles.primaryBtnText}>حفظ القراءة اليدوية</Text>
                 </TouchableOpacity>
-            </View>
+              </View>
+            )}
 
+            {/* زر إعادة القياس */}
+            {mode === 'auto' && (
+              <TouchableOpacity
+                style={[styles.primaryBtn, { width: '90%' }, measuring && { opacity: 0.7 }]}
+                onPress={startMeasurement}
+                disabled={measuring}
+              >
+                <Text style={styles.primaryBtnText}>{measuring ? 'جاري القياس' : 'إعادة القياس'}</Text>
+              </TouchableOpacity>
+            )}
 
-            {/* Home Indicator */}
-            <View style={styles.homeIndicator} />
-        </View>
-    );
+            {/* المزيد من التفاصيل */}
+            <TouchableOpacity>
+              <Text style={styles.moreDetails}>المزيد من التفاصيل</Text>
+            </TouchableOpacity>
+
+            <View style={{ height: 80 }} />
+          </View>
+        )}
+      </ScrollView>
+    </View>
+  );
 }
 
+/* ========== TabItem مطابق تماماً للستايل اللي أرسلته ========== */
+function TabItem({
+  label,
+  icon,
+  active,
+  onPress,
+}: {
+  label: string;
+  icon: React.ReactNode;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity style={styles.tabItem} onPress={onPress} activeOpacity={0.85}>
+      <View style={styles.tabInner}>
+        {icon}
+        <Text style={[styles.tabText, { color: active ? '#007AC2' : '#6C737F' }]}>{label}</Text>
+      </View>
+      {/* underline ثابت بأسفل التاب */}
+      <View style={[styles.tabUnderline, { opacity: active ? 1 : 0 }]} />
+    </TouchableOpacity>
+  );
+}
 
-/* Styles */
+function Pill({ active, label, onPress }: { active: boolean; label: string; onPress: () => void }) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      style={[styles.modePill, active && styles.modePillActive]}
+      activeOpacity={0.85}
+    >
+      <Text style={active ? styles.modeTextActive : styles.modeText}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function MiniCard({ label, value }: { label: string; value: string | number }) {
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardLabel}>{label}</Text>
+      <Text style={styles.cardValue}>{value}</Text>
+    </View>
+  );
+}
+
+/* ======= Styles ======= */
 const { width } = Dimensions.get('window');
 const BASE = 375;
 const scale = (n: number) => (width / BASE) * n;
 
+// تقدير ارتفاع التوب بار والتبويب (نفس اللي في سكرينك)
+const TOPBAR_H = scale(92); // إن حبيت نقرأه ديناميكياً لاحقاً
+const TABS_H = 56;
+
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: '#F4F7F9',
-        alignItems: 'center',
+  screen: { flex: 1, backgroundColor: '#F4F7F9' },
+    bottomCircleBig: {
+        position: "absolute",
+        right: -scale(20),
+        bottom: -scale(130),
+        width: scale(200),
+        height: scale(200),
+        borderRadius: scale(100),
+        backgroundColor: "#007bc287",
+        opacity: 0.9,
     },
-    title: {
-        marginTop: scale(100),
-        fontSize: 24,
-        fontWeight: 'bold',
-        color: '#007AC2',
+    bottomCircleSmall: {
+        position: "absolute",
+        right: -scale(90),
+        bottom: -scale(90),
+        width: scale(180),
+        height: scale(180),
+        borderRadius: scale(90),
+        backgroundColor: "#007AC2",
     },
-    vitalsBox: {
-        flexDirection: 'row',
-        backgroundColor: '#007AC2',
-        borderRadius: 12,
-        marginTop: scale(16),
-        padding: 16,
-        width: '90%',
-        alignItems: 'center',
-    },
-    vitalsImage: {
-        width: scale(60),
-        height: scale(60),
-        marginRight: 16,
-    },
-    vitalsInfo: {
-        flex: 1,
-    },
-    vitalsTitle: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
-    vitalsStatus: { color: '#fff', marginTop: 4 },
-    vitalsValues: { flexDirection: 'row', marginTop: 8, justifyContent: 'space-between' },
-    valueText: { color: '#fff', fontWeight: '700' },
-    addInfoBox: {
-        marginTop: scale(24),
-        width: '90%',
-    },
-    sectionTitle: {
-        fontSize: 16,
-        fontWeight: '700',
-        marginBottom: 8,
-    },
-    pillWrapper: { flexDirection: 'row', marginBottom: 16 },
-    pill: {
-        borderWidth: 1,
-        borderColor: '#007AC2',
-        borderRadius: 16,
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        marginRight: 8,
-    },
-    pillActive: {
-        backgroundColor: '#007AC2',
-    },
-    pillText: { color: '#007AC2', fontWeight: '700' },
-    pillTextActive: { color: '#fff', fontWeight: '700' },
-    inputFields: { marginBottom: 16 },
-    input: {
-        backgroundColor: '#fff',
-        borderRadius: 8,
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        marginBottom: 8,
-    },
-    moreDetails: { color: '#007AC2', fontWeight: '700' },
+  // Scroll: نرفع المحتوى بمقدار التبويب لأنه absolute
+  scrollContent: {
+    paddingTop: TABS_H + 8,
+    paddingBottom: 24,
+  },
 
-    /* Decorations */
-    topCircleBig: { position: 'absolute', top: -scale(90), left: -scale(140), width: scale(240), height: scale(240), borderRadius: scale(120), backgroundColor: '#007AC2' },
-    topCircleSmall: { position: 'absolute', top: -scale(120), left: scale(20), width: scale(200), height: scale(200), borderRadius: scale(100), backgroundColor: '#007bc287', opacity: 0.9 },
-    bottomCircleBig: { position: 'absolute', right: -scale(20), bottom: -scale(60), width: scale(200), height: scale(200), borderRadius: scale(100), backgroundColor: '#007bc287', opacity: 0.9 },
-    bottomCircleSmall: { position: 'absolute', right: -scale(90), bottom: -scale(10), width: scale(180), height: scale(180), borderRadius: scale(90), backgroundColor: '#007AC2' },
+  /* ===== التبويبات (نفس كودك بالضبط) ===== */
+  tabsWrap: {
+    position: 'absolute',
+    top: TOPBAR_H,
+    left: 0,
+    right: 0,
+    height: TABS_H,
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    zIndex: 15,
+    borderBottomWidth: 1,
+    borderBottomColor: '#D2D6DB',
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingBottom: 8,
+  },
+  tabText: { fontSize: 14, fontWeight: '600' },
 
-   
-    /* Home Indicator */
-    homeIndicator: { position: 'absolute', bottom: scale(4), alignSelf: 'center', width: scale(140), height: scale(5), borderRadius: scale(3), backgroundColor: '#D1D5DB' },
+  // underline ثابت بأسفل التاب (بدون تغيير الارتفاع)
+  tabUnderline: {
+    position: 'absolute',
+    bottom: 0,
+    height: 2,
+    width: '40%',
+    backgroundColor: '#007AC2',
+    borderRadius: 2,
+    alignSelf: 'center',
+  },
+
+  /* ===== محتوى التبويب ===== */
+  content: { alignItems: 'center', width: '100%' },
+
+  /* الدائرة */
+  gauge: {
+    marginTop: scale(18),
+    width: scale(220),
+    height: scale(220),
+    borderRadius: scale(110),
+    borderWidth: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+  },
+  gaugeValue: { fontSize: 32, fontWeight: '700', color: '#111827' },
+  measuringText: { fontSize: 18, fontWeight: '600', color: '#6B7280' },
+  unit: { fontSize: 14, color: '#6B7280', marginTop: 4 },
+  statusText: { fontSize: 18, fontWeight: '700', marginTop: 6 },
+
+  /* مبدّل تلقائي / يدوي */
+  modeSwitch: {
+    marginTop: scale(12),
+    flexDirection: 'row-reverse',
+    gap: 8,
+  },
+  modePill: {
+    borderWidth: 1,
+    borderColor: '#007AC2',
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: '#fff',
+  },
+  modePillActive: { backgroundColor: '#007AC2' },
+  modeText: { color: '#007AC2', fontWeight: '700' },
+  modeTextActive: { color: '#fff', fontWeight: '700' },
+
+  /* كروت القيم */
+  cardsRow: {
+    flexDirection: 'row',
+    marginTop: scale(12),
+    justifyContent: 'space-between',
+    width: '90%',
+  },
+  card: {
+    flex: 1,
+    marginHorizontal: 4,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  cardLabel: { fontSize: 13, color: '#6B7280' },
+  cardValue: { fontSize: 18, fontWeight: '700', color: '#111827', marginTop: 4 },
+
+  /* إدخال يدوي */
+  manualBox: {
+    marginTop: scale(12),
+    width: '90%',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 12,
+    gap: 8,
+    elevation: 2,
+    alignItems: 'stretch',
+  },
+  input: {
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    textAlign: 'right',
+  },
+
+  /* أزرار */
+  primaryBtn: {
+    height: 44,
+    backgroundColor: '#0D71C9',
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#007AC2',
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 3,
+    alignSelf: 'center',
+  },
+  primaryBtnInBox: { width: '100%' },
+  primaryBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+
+  moreDetails: { color: '#007AC2', fontWeight: '700', marginTop: scale(10) },
 });
