@@ -100,7 +100,7 @@ export default function VitalsBloodPressure() {
 
 
             {/* Home Indicator */}
-            <View style={styles.homeIndicator} />
+            {/* <View style={styles.homeIndicator} /> */}
         </View>
     );
 }
@@ -184,6 +184,4 @@ const styles = StyleSheet.create({
     bottomCircleSmall: { position: 'absolute', right: -scale(90), bottom: -scale(10), width: scale(180), height: scale(180), borderRadius: scale(90), backgroundColor: '#007AC2' },
 
    
-    /* Home Indicator */
-    homeIndicator: { position: 'absolute', bottom: scale(4), alignSelf: 'center', width: scale(140), height: scale(5), borderRadius: scale(3), backgroundColor: '#D1D5DB' },
 });

@@ -27,7 +27,7 @@ export default function ServicesScreen() {
       label: 'إدارة المؤشرات الحيوية',
       icon: { lib: 'MaterialCommunityIcons', name: 'heart-pulse' },
       desc: 'اعرض وسجّل قراءات الضغط والسكر مع تنبيهات عند الخروج عن المعدّل الطبيعي.',
-      onPress: () => {}, // أضف مسار الصفحة لاحقًا
+      onPress: () => router.push('/(main)/vitals-bloodpressure'), 
     },
     {
       label: 'السجل الطبي الشامل',

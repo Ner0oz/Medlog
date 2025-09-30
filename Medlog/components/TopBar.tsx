@@ -1,3 +1,4 @@
+//components/TopBar.tsx
 import React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -37,8 +38,8 @@ const styles = StyleSheet.create({
   topBar: {
     height: scale(80),
     backgroundColor: "#007bc287",
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
     overflow: "hidden",
     justifyContent: "center",
     alignItems: "center",
