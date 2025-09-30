@@ -30,7 +30,7 @@ export default function AccountScreen() {
         </View>
 
         <View style={styles.profileRow}>
-          <Image source={require('../../assets/images/avatar.png')} style={styles.avatar} />
+          <Image source={require('../assets/images/avatar.png')} style={styles.avatar} />
           <View style={{ flex: 1, alignItems: 'flex-end' }}>
             <Text style={styles.name}>حسن بن يوسف</Text>
             <Text style={styles.meta}>+966 5x xxx xxxx • user@email.com</Text>

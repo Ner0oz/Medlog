@@ -234,9 +234,4 @@
 //   note: { fontSize: 12, color: '#6C737F', textAlign: 'right', marginTop: scale(4) },
 // });
 
-import React from 'react';
-import account from '../../screens/AccountScreen';
-
-export default function AccountScreen() {
-  return <AccountScreen />;
-}
+export { default } from '../../screens/AccountScreen';
