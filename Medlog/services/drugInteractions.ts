@@ -1,3 +1,4 @@
+// services/drugInteractions.ts
 import { api } from "./api";
 
 export type SeverityKey = "low" | "moderate" | "high";
@@ -11,9 +12,7 @@ export type DrugInteraction = {
 type ApiResultRow = {
   a: string;
   b: string;
-  a_id?: string;
-  b_id?: string;
-  severity?: string;  // "low" | "moderate" | "high" | "unknown"
+  severity?: string;   // "low" | "moderate" | "high" | "unknown"
   summary?: string;
   found?: boolean;
 };
@@ -22,7 +21,6 @@ type ApiResponse = {
   notFound?: string[];
 };
 
-const isDbId = (s?: string) => !!s && /^db\d{5,}$/i.test(s);
 const norm = (s: string) => s.trim().toLowerCase();
 const normalizeSeverity = (s?: string): SeverityKey | null => {
   const v = (s || "").toLowerCase().trim();
@@ -36,27 +34,29 @@ export async function fetchDrugInteractions(names: string[]): Promise<DrugIntera
   const clean = Array.from(new Set(names.map((n) => n.trim()).filter(Boolean)));
   if (clean.length < 2) return [];
 
-  // POST per Swagger: { names: [...] }
   const url = `/interactions/check`;
+  const payload = { names: clean };
+
   try {
-    const resp = await api.post<ApiResponse>(url, { names: clean }, { timeout: 15000, headers: { "Content-Type": "application/json" } });
+    const resp = await api.post<ApiResponse>(
+      url,
+      payload,
+      { timeout: 15000, headers: { "Content-Type": "application/json" } }
+    );
+
     const data = resp.data ?? {};
     const rows = Array.isArray(data.results) ? data.results : [];
+
+    // 🔎 Debug: see what we actually got back
+    console.log("[DI] request:", payload);
+    console.log("[DI] response rows:", rows);
+
     if (rows.length === 0) return [];
 
-    const inputSet = new Set(clean.map(norm));
+    // Keep any row with a real (non-unknown) severity.
+    const filtered = rows.filter((r) => normalizeSeverity(r.severity) !== null);
 
-    const filtered = rows.filter((r) => {
-      if (!r?.found) return false;
-      const sev = normalizeSeverity(r.severity);
-      if (!sev) return false;                // drop "unknown"
-      if (isDbId(r.a) || isDbId(r.b)) return false; // drop ID rows
-      const a = norm(String(r.a));
-      const b = norm(String(r.b));
-      if (a === b) return false;
-      return inputSet.has(a) && inputSet.has(b);     // must match exactly our two inputs
-    });
-
+    // Map to UI model
     const mapped: DrugInteraction[] = filtered.map((r) => ({
       drug1: String(r.a),
       drug2: String(r.b),
@@ -64,6 +64,7 @@ export async function fetchDrugInteractions(names: string[]): Promise<DrugIntera
       description: r.summary ?? "",
     }));
 
+    // De-dup (case-insensitive, order-insensitive)
     const seen = new Set<string>();
     const out: DrugInteraction[] = [];
     for (const it of mapped) {
@@ -74,6 +75,7 @@ export async function fetchDrugInteractions(names: string[]): Promise<DrugIntera
   } catch (err: any) {
     console.log("DrugInteractions POST failed:", {
       url: (api.defaults.baseURL || "") + url,
+      payload,
       msg: err?.message,
       code: err?.code,
       status: err?.response?.status,
@@ -83,8 +85,10 @@ export async function fetchDrugInteractions(names: string[]): Promise<DrugIntera
   }
 }
 
-export const severityUi: Record<SeverityKey, { label: string; color: string }> = {
+export const severityUi: Record<"low" | "moderate" | "high", { label: string; color: string }> = {
   low:      { label: "منخفض",  color: "#22C55E" },
   moderate: { label: "متوسط",  color: "#F59E0B" },
   high:     { label: "مرتفع",  color: "#EF4444" },
 };
+
+

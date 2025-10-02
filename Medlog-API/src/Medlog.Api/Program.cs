@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
-
 using Medlog.Infrastructure;
 using Medlog.Infrastructure.Schedules;
 using Medlog.Domain.Abstractions.Security;
