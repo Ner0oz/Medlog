@@ -24,144 +24,154 @@ public sealed class InteractionService : IInteractionService
             ?? throw new System.Exception("No DB connection string configured.");
     }
 
-    public async Task<CheckInteractionsResponse> CheckAsync(IReadOnlyList<string> names, CancellationToken ct)
+public async Task<CheckInteractionsResponse> CheckAsync(IReadOnlyList<string> names, CancellationToken ct)
+{
+    // ---- sanitize ----
+    var clean = names
+        .Where(s => !string.IsNullOrWhiteSpace(s))
+        .Select(s => s.Trim())
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    if (clean.Count < 2)
+        return new(new(), new());
+
+    // normalize like ingest
+    var norms = clean.Select(Norm)
+                     .Where(n => n.Length > 0)
+                     .Distinct(StringComparer.Ordinal)
+                     .ToList();
+
+    // cache key (order-insensitive)
+    var namesHash = Sha256Hex(string.Join(",", norms.OrderBy(x => x, StringComparer.Ordinal)));
+    var cached = await TryReadCacheAsync(namesHash, ct);
+    if (cached is not null) return cached;
+
+    await using var conn = new NpgsqlConnection(_connString);
+    await conn.OpenAsync(ct);
+
+    // ---- resolve each input to a set of IDs + canonical names ----
+    static async Task<List<(string id, string name)>> ResolveAllAsync(
+        NpgsqlConnection conn, string norm, CancellationToken ct)
     {
-        var clean = names
-            .Where(s => !string.IsNullOrWhiteSpace(s))
-            .Select(s => s.Trim())
-            .Distinct(System.StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        if (clean.Count < 2)
-            return new(new(), new());
-
-        // 1) normalize (same as ingest)
-        var norms = clean.Select(Norm)
-                         .Where(n => n.Length > 0)
-                         .Distinct(System.StringComparer.Ordinal)
-                         .ToList();
-
-        // 2) cache key (order-insensitive)
-        var namesHash = Sha256Hex(string.Join(",", norms.OrderBy(x => x, System.StringComparer.Ordinal)));
-
-        // 3) cache
-        var cached = await TryReadCacheAsync(namesHash, ct);
-        if (cached is not null) return cached;
-
-        // 4) resolve EACH input → list of IDs + canonical names
-        await using var conn = new NpgsqlConnection(_connString);
-        await conn.OpenAsync(ct);
-
-        // Build a fixed “2 inputs” view so we preserve which IDs came from which name
-        // (We use the first two cleaned names; if more were passed, we still only compare the first two.)
-        var inA = clean[0];
-        var inB = clean[1];
-        var nA  = Norm(inA);
-        var nB  = Norm(inB);
-
-        // Resolve function for a single normalized input → multiple IDs (aliases/salts) + canonical names
-        static async Task<List<(string id, string name)>> ResolveAllAsync(
-            NpgsqlConnection conn, string norm, CancellationToken ct)
-        {
-            const string sql = """
-            select dn.drugbank_id, d.name
-            from public.drug_names dn
-            join public.drugs d on d.drugbank_id = dn.drugbank_id
-            where dn.name_norm = @n
-            """;
-            var list = new List<(string id, string name)>();
-            await using var cmd = new NpgsqlCommand(sql, conn);
-            cmd.Parameters.AddWithValue("n", norm);
-            await using var rd = await cmd.ExecuteReaderAsync(ct);
-            while (await rd.ReadAsync(ct))
-                list.Add((rd.GetString(0), rd.GetString(1)));
-            return list;
-        }
-
-        var idsA = await ResolveAllAsync(conn, nA, ct); // all IDs tied to input A
-        var idsB = await ResolveAllAsync(conn, nB, ct); // all IDs tied to input B
-
-        // Compute notFound precisely (based on whether each input resolved to at least one ID)
-        var notFound = new List<string>();
-        if (idsA.Count == 0) notFound.Add(inA);
-        if (idsB.Count == 0) notFound.Add(inB);
-
-        // If either input didn’t resolve → empty results (and cache it)
-        if (idsA.Count == 0 || idsB.Count == 0)
-        {
-            var empty = new CheckInteractionsResponse(new(), notFound);
-            await WriteCacheAsync(namesHash, empty, ct);
-            return empty;
-        }
-
-        // 5) Build ONLY cross-product pairs A×B (never within the same input)
-        var pairs = new List<(string a, string b)>(idsA.Count * idsB.Count);
-        foreach (var (idA, _) in idsA)
-        foreach (var (idB, _) in idsB)
-        {
-            var a = string.CompareOrdinal(idA, idB) < 0 ? idA : idB;
-            var b = a == idA ? idB : idA;
-            pairs.Add((a, b));
-        }
-
-        // 6) Query interactions for those pairs; include found flag and severity/summary
-        var results = new List<InteractionResultDto>(capacity: pairs.Count);
-
-        if (pairs.Count > 0)
-        {
-            var sb = new StringBuilder(
-                "select p.a_id, p.b_id, (i.a_id is not null) as found, " +
-                "coalesce(i.severity,'unknown') as severity, i.summary " +
-                "from (values ");
-
-            var parms = new List<NpgsqlParameter>(pairs.Count * 2);
-            for (int k = 0; k < pairs.Count; k++)
-            {
-                if (k > 0) sb.Append(",");
-                var pa = new NpgsqlParameter($"a{k}", pairs[k].a);
-                var pb = new NpgsqlParameter($"b{k}", pairs[k].b);
-                parms.Add(pa); parms.Add(pb);
-                sb.Append($"(@{pa.ParameterName}, @{pb.ParameterName})");
-            }
-
-            sb.Append(") as p(a_id,b_id) " +
-                      "left join public.interactions i on i.a_id = p.a_id and i.b_id = p.b_id");
-
-            await using var cmdPairs = new NpgsqlCommand(sb.ToString(), conn);
-            cmdPairs.Parameters.AddRange(parms.ToArray());
-
-            // We’ll need a fast ID→name lookup for pretty output
-            var idToName = new Dictionary<string, string>(System.StringComparer.Ordinal);
-            foreach (var (id, name) in idsA) idToName[id] = name;
-            foreach (var (id, name) in idsB) idToName[id] = name;
-
-            await using var rd3 = await cmdPairs.ExecuteReaderAsync(ct);
-            while (await rd3.ReadAsync(ct))
-            {
-                var aId  = rd3.GetString(0);
-                var bId  = rd3.GetString(1);
-                var found = rd3.GetBoolean(2);
-                var sev   = rd3.GetString(3);
-                var sum   = rd3.IsDBNull(4) ? null : rd3.GetString(4);
-
-                // Only include real interactions; optionally drop 'unknown'
-                if (!found) continue;
-                if (string.Equals(sev, "unknown", System.StringComparison.OrdinalIgnoreCase)) continue;
-
-                results.Add(new InteractionResultDto(
-                    A: idToName.TryGetValue(aId, out var aName) ? aName : aId,
-                    B: idToName.TryGetValue(bId, out var bName) ? bName : bId,
-                    Severity: sev,
-                    Summary: sum,
-                    Found: true
-                ));
-            }
-        }
-
-        var payload2 = new CheckInteractionsResponse(results, notFound);
-        await WriteCacheAsync(namesHash, payload2, ct);
-        return payload2;
+        const string sql = """
+        select dn.drugbank_id, d.name
+        from public.drug_names dn
+        join public.drugs d on d.drugbank_id = dn.drugbank_id
+        where dn.name_norm = @n
+        """;
+        var list = new List<(string id, string name)>();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("n", norm);
+        await using var rd = await cmd.ExecuteReaderAsync(ct);
+        while (await rd.ReadAsync(ct))
+            list.Add((rd.GetString(0), rd.GetString(1)));
+        return list;
     }
+
+    // per-input resolved groups
+    var groups = new List<(string input, string norm, List<(string id, string name)> ids)>(clean.Count);
+    foreach (var input in clean)
+    {
+        var n = Norm(input);
+        var ids = await ResolveAllAsync(conn, n, ct);
+        groups.Add((input, n, ids));
+    }
+
+    // ---- notFound based on each input ----
+    var notFound = groups.Where(g => g.ids.Count == 0).Select(g => g.input).ToList();
+
+    // if fewer than 2 inputs resolved, return empty (but cache it)
+    if (groups.Count(g => g.ids.Count > 0) < 2)
+    {
+        var empty = new CheckInteractionsResponse(new(), notFound);
+        await WriteCacheAsync(namesHash, empty, ct);
+        return empty;
+    }
+
+    // ---- name lookup (id -> canonical) ----
+    var idToName = new Dictionary<string, string>(StringComparer.Ordinal);
+    foreach (var g in groups)
+        foreach (var (id, name) in g.ids)
+            idToName[id] = name;
+
+    // ---- build only cross-group pairs (i<j) ----
+    var pairs = new List<(string a, string b)>();
+    for (int i = 0; i < groups.Count; i++)
+    {
+        if (groups[i].ids.Count == 0) continue;
+        for (int j = i + 1; j < groups.Count; j++)
+        {
+            if (groups[j].ids.Count == 0) continue;
+
+            foreach (var (idA, _) in groups[i].ids)
+            foreach (var (idB, _) in groups[j].ids)
+            {
+                if (idA == idB) continue;
+                var a = string.CompareOrdinal(idA, idB) < 0 ? idA : idB;
+                var b = a == idA ? idB : idA;
+                pairs.Add((a, b));
+            }
+        }
+    }
+
+    var results = new List<InteractionResultDto>(capacity: pairs.Count);
+    if (pairs.Count > 0)
+    {
+        // de-dup pairs
+        pairs = pairs.Distinct().ToList();
+
+        var sb = new StringBuilder(
+            "select p.a_id, p.b_id, (i.a_id is not null) as found, " +
+            "coalesce(i.severity,'unknown') as severity, i.summary " +
+            "from (values ");
+
+        var parms = new List<NpgsqlParameter>(pairs.Count * 2);
+        for (int k = 0; k < pairs.Count; k++)
+        {
+            if (k > 0) sb.Append(",");
+            var pa = new NpgsqlParameter($"a{k}", pairs[k].a);
+            var pb = new NpgsqlParameter($"b{k}", pairs[k].b);
+            parms.Add(pa); parms.Add(pb);
+            sb.Append($"(@{pa.ParameterName}, @{pb.ParameterName})");
+        }
+
+        sb.Append(") as p(a_id,b_id) " +
+                  "left join public.interactions i on i.a_id = p.a_id and i.b_id = p.b_id");
+
+        await using var cmdPairs = new NpgsqlCommand(sb.ToString(), conn);
+        cmdPairs.Parameters.AddRange(parms.ToArray());
+
+        await using var rd3 = await cmdPairs.ExecuteReaderAsync(ct);
+        while (await rd3.ReadAsync(ct))
+        {
+            var aId  = rd3.GetString(0);
+            var bId  = rd3.GetString(1);
+            var found = rd3.GetBoolean(2);
+            var sev   = rd3.GetString(3);
+            var sum   = rd3.IsDBNull(4) ? null : rd3.GetString(4);
+
+            if (!found) continue;
+            if (string.Equals(sev, "unknown", StringComparison.OrdinalIgnoreCase)) continue;
+
+            var aName = idToName.TryGetValue(aId, out var an) ? an : aId;
+            var bName = idToName.TryGetValue(bId, out var bn) ? bn : bId;
+
+            results.Add(new InteractionResultDto(
+                A: aName,
+                B: bName,
+                Severity: sev,
+                Summary: sum,
+                Found: true
+            ));
+        }
+    }
+
+    var payload = new CheckInteractionsResponse(results, notFound);
+    await WriteCacheAsync(namesHash, payload, ct);
+    return payload;
+}
+
 
     // ---------- cache helpers (each opens its own connection) ----------
     async Task<CheckInteractionsResponse?> TryReadCacheAsync(string namesHash, CancellationToken ct)
