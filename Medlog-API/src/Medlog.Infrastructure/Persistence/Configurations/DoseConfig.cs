@@ -8,24 +8,28 @@ public sealed class DoseConfig : IEntityTypeConfiguration<Dose>
 {
     public void Configure(EntityTypeBuilder<Dose> e)
     {
-        e.ToTable("doses");
+        e.ToTable("doses", "public");
         e.HasKey(x => x.Id);
 
-        e.Property(x => x.Id).HasColumnName("id");
-        e.Property(x => x.SubjectId).HasColumnName("subject_id");
-        e.Property(x => x.ScheduleId).HasColumnName("schedule_id");
-        e.Property(x => x.PlannedAt).HasColumnName("planned_at");
+        e.Property(x => x.Id)            .HasColumnName("id");
+        e.Property(x => x.SubjectId)     .HasColumnName("subject_id");
+        e.Property(x => x.ScheduleItemId).HasColumnName("schedule_item_id");
+        e.Property(x => x.PlannedAt)     .HasColumnName("planned_at");
 
-        // PostgreSQL enum dose_status — we keep CLR as string;
-        // sending 'pending'/'taken'/etc works with PG enum labels.
-        e.Property(x => x.Status).HasColumnName("status");
+        // status كـ string
+        e.Property(x => x.Status)
+         .HasConversion<string>()
+         .HasColumnName("status")
+         .HasMaxLength(16);
 
-        e.Property(x => x.TakenAt).HasColumnName("taken_at");
-        e.Property(x => x.Note).HasColumnName("note");
-        e.Property(x => x.CreatedAt).HasColumnName("created_at");
+        e.Property(x => x.TakenAt)   .HasColumnName("taken_at");
+        e.Property(x => x.Note)      .HasColumnName("note");
+        e.Property(x => x.CreatedAt) .HasColumnName("created_at");
 
-        e.HasIndex(x => new { x.SubjectId, x.PlannedAt });
-        e.HasIndex(x => x.PlannedAt);
+        // Dose -> ScheduleItem (بدون الحاجة لـ ScheduleItem.Doses)
+        e.HasOne<ScheduleItem>()
+         .WithMany()
+         .HasForeignKey(x => x.ScheduleItemId)
+         .OnDelete(DeleteBehavior.Cascade);
     }
 }
-

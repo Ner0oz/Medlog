@@ -15,7 +15,7 @@ public sealed class Schedule
     public bool Active { get; set; } = true;
 
     // للتوافق مع السكيما: rule_json موجود على schedules
-    public JsonDocument RuleJson { get; set; } 
+    public JsonDocument RuleJson { get; set; } = JsonDocument.Parse("{}");
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

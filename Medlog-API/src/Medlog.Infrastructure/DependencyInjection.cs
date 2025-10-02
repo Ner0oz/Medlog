@@ -9,6 +9,8 @@ using Medlog.Infrastructure.Security;
 using Medlog.Domain.Abstractions.Services;
 using Medlog.Infrastructure.Interactions;
 using Medlog.Infrastructure.Auth;
+using Medlog.Infrastructure.Medications;
+using Medlog.Infrastructure.Schedules;
 // If you're using Npgsql's built-in naming conventions:
 // using Npgsql.EntityFrameworkCore.PostgreSQL.NamingConventions;
 // If you're using EFCore.NamingConventions package, no extra using needed.
@@ -37,9 +39,12 @@ services.AddDbContext<MedlogDbContext>((sp, opt) =>
     services.AddScoped<IUserRepository, UserRepository>();
     services.AddScoped<IUserProfileRepository, UserProfileRepository>();
     services.AddScoped<IUnitOfWork, EfUnitOfWork>();
-
+    services.AddScoped<MedicationsQueryService>();
     services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
     services.AddSingleton<ITokenService, TokenService>();
+    // in src/Medlog.Infrastructure/DependencyInjection.cs
+    services.AddScoped<Medlog.Infrastructure.Schedules.ScheduleService>();
+    services.AddScoped<ScheduleService>();
     return services;
 }
 
