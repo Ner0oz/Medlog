@@ -1,3 +1,4 @@
+// src/Medlog.Api/Controllers/SchedulesController.cs
 using System.Text.Json;
 using Medlog.Domain.Entities;
 using Medlog.Infrastructure.Schedules;
@@ -14,21 +15,13 @@ public sealed class SchedulesController : ControllerBase
     public SchedulesController(ScheduleService svc) => _svc = svc;
 
     // ===== DTOs =====
-    // ruleJson نستقبلها كـ JsonElement ثم نحولها نص داخل الأكشن
+
     public sealed record CreateScheduleRequest(
         Guid SubjectId,
         DateOnly StartDate,
         DateOnly? EndDate,
         string Timezone,
-        JsonElement? RuleJson
-    );
-
-    public sealed record CreateScheduleItemRequest(
-        Guid ScheduleId,
-        Guid MedicationId,
-        JsonElement RuleJson,
-        DateOnly? StartDate,
-        DateOnly? EndDate
+        JsonElement? RuleJson // لاحظ: Nullable
     );
 
     public sealed record DoseStatusBody(string Status, string? Note);
@@ -52,23 +45,22 @@ public sealed class SchedulesController : ControllerBase
         string? Note
     );
 
+    // ====== 1) إنشاء Schedule ======
     // POST /api/v1/schedules/schedules
-   // POST /api/v1/schedules/schedules
-[HttpPost("schedules/schedules")]
-[Consumes("application/json")]
-public async Task<ActionResult<object>> Create([FromBody] CreateScheduleRequest body, CancellationToken ct)
-{
-    try
+    [HttpPost("schedules/schedules")]
+    [Consumes("application/json")]
+    public async Task<ActionResult<object>> Create([FromBody] CreateScheduleRequest body, CancellationToken ct)
     {
-        // ruleJson في الـDTO هو JsonDocument?
-        // لازم نمرره للـService كنص خام:
-  string ruleJsonRaw =
-        body.RuleJson is JsonElement el &&
-        el.ValueKind is not JsonValueKind.Undefined and not JsonValueKind.Null
-            ? el.GetRawText()
-            : "{}";
+        // نحول JsonElement? إلى نص JSON خام (أو "{}")
+        string ruleJsonRaw = "{}";
+        if (body.RuleJson is JsonElement el &&
+            el.ValueKind != JsonValueKind.Null &&
+            el.ValueKind != JsonValueKind.Undefined)
+        {
+            ruleJsonRaw = el.GetRawText();
+        }
 
-        var id = await _svc.CreateAsync(
+        var id = await _svc.CreateScheduleAsync(
             body.SubjectId,
             body.StartDate,
             body.EndDate,
@@ -79,24 +71,21 @@ public async Task<ActionResult<object>> Create([FromBody] CreateScheduleRequest 
 
         return Ok(new { id });
     }
-    catch (Exception ex)
-    {
-        // يخلي Swagger يطلع سبب الخطأ بدل 500 صامتة
-        return Problem(statusCode: 500, title: "Create schedule failed", detail: ex.Message);
-    }
-}
 
+    // ====== 2) استرجاع كل الـ Schedules ======
     // GET /api/v1/schedules/schedules
     [HttpGet("schedules/schedules")]
     public async Task<ActionResult<IReadOnlyList<ScheduleDto>>> GetAll(CancellationToken ct)
     {
-        var items = await _svc.GetAllAsync(ct);
+        var items = await _svc.GetSchedulesAsync(ct);
         var list = items.Select(s => new ScheduleDto(
             s.Id, s.SubjectId, s.StartDate, s.EndDate, s.Timezone, s.Active
         )).ToList();
+
         return Ok(list);
     }
 
+    // ====== 3) جرعات subject في فترة ======
     // GET /api/v1/subjects/{subjectId}/doses?from=YYYY-MM-DD&to=YYYY-MM-DD
     [HttpGet("subjects/{subjectId:guid}/doses")]
     public async Task<ActionResult<IReadOnlyList<DoseDto>>> GetDosesForSubject(
@@ -106,7 +95,6 @@ public async Task<ActionResult<object>> Create([FromBody] CreateScheduleRequest 
         CancellationToken ct)
     {
         var doses = await _svc.GetSubjectDosesAsync(subjectId, from, to, ct);
-
         var dto = doses.Select(d => new DoseDto(
             d.Id,
             d.SubjectId,
@@ -120,8 +108,9 @@ public async Task<ActionResult<object>> Create([FromBody] CreateScheduleRequest 
         return Ok(dto);
     }
 
+    // ====== 4) تحديث حالة جرعة ======
     // POST /api/v1/schedules/doses/{id}/status
-    // body: { "status":"taken|pending|missed|skipped", "note":"..." }
+    // body: { "status": "taken|pending|missed|skipped", "note": "..." }
     [HttpPost("schedules/doses/{id:guid}/status")]
     [Consumes("application/json")]
     public async Task<IActionResult> UpdateDoseStatus(
@@ -138,19 +127,34 @@ public async Task<ActionResult<object>> Create([FromBody] CreateScheduleRequest 
         return NoContent();
     }
 
+    // ====== 5) إنشاء ScheduleItem ======
+    public sealed record CreateScheduleItemRequest(
+        Guid ScheduleId,
+        Guid MedicationId,
+        JsonElement? RuleJson,   // Nullable
+        DateOnly? StartDate,
+        DateOnly? EndDate
+    );
+
     // POST /api/v1/schedules/items
     [HttpPost("schedules/items")]
     [Consumes("application/json")]
-    public async Task<ActionResult<object>> CreateItem([FromBody] CreateScheduleItemRequest body, CancellationToken ct)
+    public async Task<ActionResult<object>> CreateItem(
+        [FromBody] CreateScheduleItemRequest body,
+        CancellationToken ct)
     {
-        var ruleRaw = body.RuleJson.ValueKind == JsonValueKind.Undefined
-        ? "{}"
-        : body.RuleJson.GetRawText();
+        string ruleJsonRaw = "{}";
+        if (body.RuleJson is JsonElement el &&
+            el.ValueKind != JsonValueKind.Null &&
+            el.ValueKind != JsonValueKind.Undefined)
+        {
+            ruleJsonRaw = el.GetRawText();
+        }
 
         var id = await _svc.CreateScheduleItemAsync(
             body.ScheduleId,
             body.MedicationId,
-            ruleRaw,
+            ruleJsonRaw,
             body.StartDate,
             body.EndDate,
             ct
@@ -159,6 +163,7 @@ public async Task<ActionResult<object>> Create([FromBody] CreateScheduleRequest 
         return Ok(new { id });
     }
 
+    // ====== 6) تذكيرات يوم محدد ======
     // GET /api/v1/subjects/{subjectId}/reminders?date=YYYY-MM-DD
     [HttpGet("subjects/{subjectId:guid}/reminders")]
     public async Task<ActionResult<IReadOnlyList<DoseDto>>> GetRemindersForDate(
@@ -168,13 +173,8 @@ public async Task<ActionResult<object>> Create([FromBody] CreateScheduleRequest 
     {
         var doses = await _svc.GetSubjectDosesAsync(subjectId, date, date, ct);
         var dto = doses.Select(d => new DoseDto(
-            d.Id,
-            d.SubjectId,
-            d.ScheduleItemId,
-            d.PlannedAt,
-            d.Status.ToString().ToLowerInvariant(),
-            d.TakenAt,
-            d.Note
+            d.Id, d.SubjectId, d.ScheduleItemId, d.PlannedAt,
+            d.Status.ToString().ToLowerInvariant(), d.TakenAt, d.Note
         )).ToList();
 
         return Ok(dto);

@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using Medlog.Domain.Entities;
 using Medlog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -7,7 +9,6 @@ namespace Medlog.Infrastructure.Schedules;
 public sealed class ScheduleService
 {
     private readonly MedlogDbContext _db;
-
     public ScheduleService(MedlogDbContext db) => _db = db;
 
     // =========================================================
@@ -15,7 +16,7 @@ public sealed class ScheduleService
     // =========================================================
 
     /// <summary>
-    /// Create a Schedule (ruleJson is raw JSON string, e.g. {"times":["08:00","20:00"]})
+    /// إنشاء Schedule (ruleJson نص JSON خام).
     /// </summary>
     public async Task<Guid> CreateAsync(
         Guid subjectId,
@@ -50,10 +51,11 @@ public sealed class ScheduleService
             .ToListAsync(ct);
 
     public async Task<Schedule?> GetByIdAsync(Guid scheduleId, CancellationToken ct)
-        => await _db.Schedules.AsNoTracking()
+        => await _db.Schedules
+            .AsNoTracking()
             .FirstOrDefaultAsync(s => s.Id == scheduleId, ct);
 
-    // --------- أسمـاء توافق الكنترولر ----------
+    // أسماء متوافقة مع الكنترولر القديم
     public Task<Guid> CreateScheduleAsync(
         Guid subjectId, DateOnly startDate, DateOnly? endDate,
         string timezone, string ruleJson, CancellationToken ct)
@@ -67,7 +69,7 @@ public sealed class ScheduleService
     // =========================================================
 
     /// <summary>
-    /// Create a schedule item (medication + rule) inside an existing schedule.
+    /// إنشاء/تحديث عنصر جدول لدواء داخل Schedule موجود.
     /// </summary>
     public async Task<Guid> CreateScheduleItemAsync(
         Guid scheduleId,
@@ -77,19 +79,32 @@ public sealed class ScheduleService
         DateOnly? endDate,
         CancellationToken ct)
     {
-        var item = new ScheduleItem
-        {
-            Id           = Guid.NewGuid(),
-            ScheduleId   = scheduleId,
-            MedicationId = medicationId,
-            RuleJson     = string.IsNullOrWhiteSpace(ruleJson) ? "{}" : ruleJson,
-            StartDate    = startDate,
-            EndDate      = endDate,
-            CreatedAt    = DateTimeOffset.UtcNow,
-            UpdatedAt    = DateTimeOffset.UtcNow
-        };
+        var item = await _db.ScheduleItems
+            .FirstOrDefaultAsync(i => i.ScheduleId == scheduleId && i.MedicationId == medicationId, ct);
 
-        _db.ScheduleItems.Add(item);
+        if (item is null)
+        {
+            item = new ScheduleItem
+            {
+                Id           = Guid.NewGuid(),
+                ScheduleId   = scheduleId,
+                MedicationId = medicationId,
+                RuleJson     = string.IsNullOrWhiteSpace(ruleJson) ? "{}" : ruleJson,
+                StartDate    = startDate,
+                EndDate      = endDate,
+                CreatedAt    = DateTimeOffset.UtcNow,
+                UpdatedAt    = DateTimeOffset.UtcNow
+            };
+            _db.ScheduleItems.Add(item);
+        }
+        else
+        {
+            item.RuleJson  = string.IsNullOrWhiteSpace(ruleJson) ? "{}" : ruleJson;
+            item.StartDate = startDate;
+            item.EndDate   = endDate;
+            item.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+
         await _db.SaveChangesAsync(ct);
         return item.Id;
     }
@@ -98,9 +113,6 @@ public sealed class ScheduleService
     // DOSES (queries & updates)
     // =========================================================
 
-    /// <summary>
-    /// Return all doses for a subject in a date range (inclusive).
-    /// </summary>
     public async Task<IReadOnlyList<Dose>> GetDosesAsync(
         Guid subjectId,
         DateOnly from,
@@ -119,16 +131,10 @@ public sealed class ScheduleService
             .ToListAsync(ct);
     }
 
-    /// <summary>
-    /// Backward-compat alias used by controller.
-    /// </summary>
     public Task<IReadOnlyList<Dose>> GetSubjectDosesAsync(
         Guid subjectId, DateOnly from, DateOnly to, CancellationToken ct)
         => GetDosesAsync(subjectId, from, to, ct);
 
-    /// <summary>
-    /// Update dose status using raw string (e.g. "taken", "pending", "missed", "skipped").
-    /// </summary>
     public async Task<bool> UpdateDoseStatusAsync(
         Guid doseId,
         string status,
@@ -149,9 +155,6 @@ public sealed class ScheduleService
         return true;
     }
 
-    /// <summary>
-    /// Overload that accepts enum DoseStatus (controller may call this).
-    /// </summary>
     public Task<bool> UpdateDoseStatusAsync(
         Guid doseId,
         DoseStatus status,
@@ -160,8 +163,259 @@ public sealed class ScheduleService
         => UpdateDoseStatusAsync(doseId, status.ToString(), note, ct);
 
     // =========================================================
-    // Helpers
+    // QUICK CREATE (جدول أساسي واحد + دواء + ScheduleItem + جرعات)
     // =========================================================
+
+    public sealed record QuickCreateResult(
+        Guid ScheduleId, Guid ScheduleItemId, Guid MedicationId, int GeneratedDoses);
+
+    public async Task<QuickCreateResult> QuickCreateAsync(
+        Guid subjectId,
+        string timezone,
+        string medicationName,
+        string? dosage,
+        string? instructions,
+        IReadOnlyList<string> times,
+        IReadOnlyList<string> daysOfWeek,
+        DateOnly startDate,
+        DateOnly? endDate,
+        CancellationToken ct)
+    {
+        // 1) جدول أساسي واحد
+        var schedule = await GetOrCreatePrimaryScheduleAsync(subjectId, timezone, startDate, ct);
+
+        // 2) Upsert دواء
+        var medication = await UpsertMedicationAsync(subjectId, medicationName, dosage, instructions, ct);
+
+        // 3) ScheduleItem (ruleJson بسيط)
+        var ruleObj  = new { times, daysOfWeek };
+        var ruleJson = JsonSerializer.Serialize(ruleObj);
+
+        var item = await CreateOrUpdateScheduleItemAsync(
+            schedule.Id, medication.Id, ruleJson, startDate, endDate, ct);
+
+        // 4) توليد جرعات قادمة (نافذة 14 يوم)
+        var generated = await GenerateUpcomingDosesAsync(
+            subjectId: subjectId,
+            scheduleTimezone: schedule.Timezone ?? "Asia/Riyadh",
+            scheduleItemId: item.Id,
+            times: times,
+            daysOfWeek: daysOfWeek,
+            from: DateOnly.FromDateTime(DateTime.UtcNow.Date),
+            to: DateOnly.FromDateTime(DateTime.UtcNow.Date).AddDays(14),
+            ct: ct);
+
+        return new QuickCreateResult(schedule.Id, item.Id, medication.Id, generated);
+    }
+
+    // =========================================================
+    // Helpers — QuickCreate parts
+    // =========================================================
+
+    private async Task<Schedule> GetOrCreatePrimaryScheduleAsync(
+        Guid subjectId,
+        string timezone,
+        DateOnly startDate,
+        CancellationToken ct)
+    {
+        var schedule = await _db.Schedules
+            .FirstOrDefaultAsync(s => s.SubjectId == subjectId && s.Active && s.EndDate == null, ct);
+
+        if (schedule is not null) return schedule;
+
+        schedule = new Schedule
+        {
+            Id        = Guid.NewGuid(),
+            SubjectId = subjectId,
+            StartDate = startDate,
+            EndDate   = null,      // جدول مفتوح
+            Timezone  = timezone,
+            Active    = true,
+            RuleJson  = "{}",      // عام
+            CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow
+        };
+
+        _db.Schedules.Add(schedule);
+        await _db.SaveChangesAsync(ct);
+        return schedule;
+    }
+
+    private async Task<Medication> UpsertMedicationAsync(
+        Guid subjectId,
+        string name,
+        string? dosage,
+        string? instructions,
+        CancellationToken ct)
+    {
+        var norm = name.Trim().ToLowerInvariant();
+
+        var med = await _db.Medications
+            .FirstOrDefaultAsync(m => m.SubjectId == subjectId && m.Name.ToLower() == norm, ct);
+
+        if (med is null)
+        {
+            med = new Medication
+            {
+                Id           = Guid.NewGuid(),
+                SubjectId    = subjectId,
+                Name         = name.Trim(),
+                Dosage       = dosage ?? "",
+                Instructions = instructions ?? "",
+                CreatedAt    = DateTimeOffset.UtcNow,
+                UpdatedAt    = DateTimeOffset.UtcNow
+            };
+            _db.Medications.Add(med);
+        }
+        else
+        {
+            med.Dosage       = dosage       ?? med.Dosage;
+            med.Instructions = instructions ?? med.Instructions;
+            med.UpdatedAt    = DateTimeOffset.UtcNow;
+        }
+
+        await _db.SaveChangesAsync(ct);
+        return med;
+    }
+
+    /// <summary>
+    /// *** هذه الدالة هي اللي كان يعطيك عليها الخطأ — موجودة هنا ***
+    /// تنشئ أو تحدّث ScheduleItem لدواء داخل الجدول.
+    /// </summary>
+    private async Task<ScheduleItem> CreateOrUpdateScheduleItemAsync(
+        Guid scheduleId,
+        Guid medicationId,
+        string ruleJson,
+        DateOnly? startDate,
+        DateOnly? endDate,
+        CancellationToken ct)
+    {
+        var item = await _db.ScheduleItems
+            .FirstOrDefaultAsync(i => i.ScheduleId == scheduleId && i.MedicationId == medicationId, ct);
+
+        if (item is null)
+        {
+            item = new ScheduleItem
+            {
+                Id           = Guid.NewGuid(),
+                ScheduleId   = scheduleId,
+                MedicationId = medicationId,
+                RuleJson     = string.IsNullOrWhiteSpace(ruleJson) ? "{}" : ruleJson,
+                StartDate    = startDate,
+                EndDate      = endDate,
+                CreatedAt    = DateTimeOffset.UtcNow,
+                UpdatedAt    = DateTimeOffset.UtcNow
+            };
+            _db.ScheduleItems.Add(item);
+        }
+        else
+        {
+            item.RuleJson  = string.IsNullOrWhiteSpace(ruleJson) ? "{}" : ruleJson;
+            item.StartDate = startDate;
+            item.EndDate   = endDate;
+            item.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+
+        await _db.SaveChangesAsync(ct);
+        return item;
+    }
+
+    private async Task<int> GenerateUpcomingDosesAsync(
+        Guid subjectId,
+        string scheduleTimezone,
+        Guid scheduleItemId,
+        IReadOnlyList<string> times,
+        IReadOnlyList<string> daysOfWeek,
+        DateOnly from,
+        DateOnly to,
+        CancellationToken ct)
+    {
+        // تحويل أسماء الأيام
+        var allowedDays = new HashSet<DayOfWeek>();
+        foreach (var d in daysOfWeek)
+        {
+            if (TryParseDay(d, out var dow))
+                allowedDays.Add(dow);
+        }
+        var restrictByDays = allowedDays.Count > 0;
+
+        // المنطقة الزمنية
+        TimeZoneInfo tz;
+        try { tz = TimeZoneInfo.FindSystemTimeZoneById(scheduleTimezone); }
+        catch { tz = TimeZoneInfo.Utc; }
+
+        var total = 0;
+
+        for (var current = from; current <= to; current = current.AddDays(1))
+        {
+            var dow = current.ToDateTime(TimeOnly.MinValue).DayOfWeek;
+            if (restrictByDays && !allowedDays.Contains(dow))
+                continue;
+
+            foreach (var t in times)
+            {
+                if (!TimeOnly.TryParseExact(t, "HH:mm", CultureInfo.InvariantCulture,
+                        DateTimeStyles.None, out var time))
+                    continue;
+
+                // ابنِ الوقت المحلي حسب timezone ثم حوّله UTC
+                var local = current.ToDateTime(time);
+                var plannedUtc = TimeZoneInfo.ConvertTimeToUtc(local, tz);
+
+                // تجنّب التكرار:
+                var exists = await _db.Doses.AnyAsync(d =>
+                    d.SubjectId == subjectId &&
+                    d.ScheduleItemId == scheduleItemId &&
+                    d.PlannedAt == plannedUtc, ct);
+
+                if (exists) continue;
+
+                _db.Doses.Add(new Dose
+                {
+                    Id             = Guid.NewGuid(),
+                    SubjectId      = subjectId,
+                    ScheduleItemId = scheduleItemId,
+                    PlannedAt      = plannedUtc,
+                    Status         = DoseStatus.Pending,
+                    CreatedAt      = DateTimeOffset.UtcNow
+                });
+
+                total++;
+            }
+        }
+
+        await _db.SaveChangesAsync(ct);
+        return total;
+    }
+
+    // =========================================================
+    // Helpers — parsing
+    // =========================================================
+
+    private static bool TryParseDay(string input, out DayOfWeek dow)
+    {
+        switch (input.Trim().ToLowerInvariant())
+        {
+            case "sun":
+            case "sunday":    dow = DayOfWeek.Sunday;    return true;
+            case "mon":
+            case "monday":    dow = DayOfWeek.Monday;    return true;
+            case "tue":
+            case "tuesday":   dow = DayOfWeek.Tuesday;   return true;
+            case "wed":
+            case "wednesday": dow = DayOfWeek.Wednesday; return true;
+            case "thu":
+            case "thursday":  dow = DayOfWeek.Thursday;  return true;
+            case "fri":
+            case "friday":    dow = DayOfWeek.Friday;    return true;
+            case "sat":
+            case "saturday":  dow = DayOfWeek.Saturday;  return true;
+            default:
+                dow = default;
+                return false;
+        }
+    }
+
     private static bool TryParseStatus(string input, out DoseStatus status)
     {
         if (Enum.TryParse<DoseStatus>(input, ignoreCase: true, out var parsed))
@@ -170,23 +424,17 @@ public sealed class ScheduleService
             return true;
         }
 
-        // اختصارات اختيارية
         switch (input.Trim().ToLowerInvariant())
         {
             case "pending":
-            case "wait":
-                status = DoseStatus.Pending; return true;
+            case "wait":   status = DoseStatus.Pending; return true;
             case "taken":
-            case "done":
-                status = DoseStatus.Taken;   return true;
+            case "done":   status = DoseStatus.Taken;   return true;
             case "missed":
-            case "late":
-                status = DoseStatus.Missed;  return true;
+            case "late":   status = DoseStatus.Missed;  return true;
             case "skipped":
-            case "skip":
-                status = DoseStatus.Skipped; return true;
-            default:
-                status = DoseStatus.Pending;  return false;
+            case "skip":   status = DoseStatus.Skipped; return true;
+            default:       status = DoseStatus.Pending; return false;
         }
     }
 }

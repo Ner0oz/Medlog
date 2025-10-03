@@ -40,7 +40,7 @@ builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
 });
 
-// ── Swagger ───────────────────────────────────────────────────────────────────
+// ── Swagger ───────────────────A────────────────────────────────────────────────
 Console.WriteLine("▶ 2. Add Swagger");
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>

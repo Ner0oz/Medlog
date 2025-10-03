@@ -15,19 +15,28 @@ public sealed class ScheduleConfig : IEntityTypeConfiguration<Schedule>
         e.Property(x => x.SubjectId) .HasColumnName("subject_id");
         e.Property(x => x.StartDate) .HasColumnName("start_date");
         e.Property(x => x.EndDate)   .HasColumnName("end_date");
-        e.Property(x => x.Timezone)  .HasColumnName("timezone");
-        e.Property(x => x.Active)    .HasColumnName("active");
+        e.Property(x => x.Timezone)  .HasColumnName("timezone").IsRequired();
+        e.Property(x => x.Active)    .HasColumnName("active").IsRequired();
 
-        // rule_json (jsonb) — سواء JsonDocument أو string، نفس الاسم
-        e.Property(x => x.RuleJson)  .HasColumnName("rule_json");
-          
+        // rule_json كـ jsonb + قيمة افتراضية {} + Required
+        e.Property(x => x.RuleJson)
+            .HasColumnName("rule_json")
+            .HasColumnType("jsonb")
+            .HasDefaultValueSql("'{}'::jsonb")
+            .IsRequired();
+
         e.Property(x => x.CreatedAt) .HasColumnName("created_at");
         e.Property(x => x.UpdatedAt) .HasColumnName("updated_at");
 
-        // واحد إلى متعدد مع ScheduleItem بدون الاعتماد على Navigation
+        // Schedule -> ScheduleItems (بدون Navigation)
         e.HasMany<ScheduleItem>()
          .WithOne()
          .HasForeignKey(si => si.ScheduleId)
          .OnDelete(DeleteBehavior.Cascade);
+
+        // جدول أساسي واحد لكل subject: Active=true & end_date IS NULL
+        e.HasIndex(s => new { s.SubjectId, s.Active })
+         .HasFilter("\"end_date\" IS NULL")
+         .IsUnique();
     }
 }
