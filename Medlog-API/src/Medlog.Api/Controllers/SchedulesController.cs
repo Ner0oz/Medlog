@@ -13,35 +13,26 @@ public sealed class SchedulesController : ControllerBase
     private readonly ScheduleService _svc;
     public SchedulesController(ScheduleService svc) => _svc = svc;
 
-    // =======================
-    // Local DTOs (request/response)
-    // =======================
-
-    // نستخدم JsonElement لتجنّب مشاكل التخلص من JsonDocument
+    // ===== DTOs =====
+    // ruleJson نستقبلها كـ JsonElement ثم نحولها نص داخل الأكشن
     public sealed record CreateScheduleRequest(
         Guid SubjectId,
         DateOnly StartDate,
         DateOnly? EndDate,
         string Timezone,
-        JsonElement? RuleJson // { "times": ["08:00","20:00"] } مثلاً
+        JsonElement? RuleJson
     );
 
     public sealed record CreateScheduleItemRequest(
         Guid ScheduleId,
         Guid MedicationId,
-        JsonElement? RuleJson,   // اختياري
-        DateOnly? StartDate,     // اختياري على مستوى الـ item
-        DateOnly? EndDate        // اختياري على مستوى الـ item
+        JsonElement RuleJson,
+        DateOnly? StartDate,
+        DateOnly? EndDate
     );
 
-    // لتحديث حالة الجرعة
-    public sealed record UpdateDoseStatusBody(
-        string? Status,          // "pending" | "taken" | "missed" | "skipped"
-        DoseStatus? EnumStatus,  // بديل Enum إن أحببت
-        string? Note
-    );
+    public sealed record DoseStatusBody(string Status, string? Note);
 
-    // للـ GET استجابات مبسطة
     public sealed record ScheduleDto(
         Guid Id,
         Guid SubjectId,
@@ -61,84 +52,55 @@ public sealed class SchedulesController : ControllerBase
         string? Note
     );
 
-    // =========================================================
     // POST /api/v1/schedules/schedules
-    // إنشاء Schedule جديد
-    // =========================================================
-    [HttpPost("schedules/schedules")]
-    [Consumes("application/json")]
-    public async Task<ActionResult<object>> CreateSchedule(
-        [FromBody] CreateScheduleRequest body,
-        CancellationToken ct)
+   // POST /api/v1/schedules/schedules
+[HttpPost("schedules/schedules")]
+[Consumes("application/json")]
+public async Task<ActionResult<object>> Create([FromBody] CreateScheduleRequest body, CancellationToken ct)
+{
+    try
     {
-        if (body is null)
-            return BadRequest("Body is required.");
-
-        // حوّل الـ JSON إلى نص خام قبل تمريره للخدمة
-        var ruleRaw = body.RuleJson?.GetRawText() ?? "{}";
+        // ruleJson في الـDTO هو JsonDocument?
+        // لازم نمرره للـService كنص خام:
+  string ruleJsonRaw =
+        body.RuleJson is JsonElement el &&
+        el.ValueKind is not JsonValueKind.Undefined and not JsonValueKind.Null
+            ? el.GetRawText()
+            : "{}";
 
         var id = await _svc.CreateAsync(
-            subjectId: body.SubjectId,
-            startDate: body.StartDate,
-            endDate: body.EndDate,
-            timezone: body.Timezone,
-            ruleJsonRaw: ruleRaw,
-            ct: ct
+            body.SubjectId,
+            body.StartDate,
+            body.EndDate,
+            body.Timezone,
+            ruleJsonRaw,
+            ct
         );
 
         return Ok(new { id });
     }
+    catch (Exception ex)
+    {
+        // يخلي Swagger يطلع سبب الخطأ بدل 500 صامتة
+        return Problem(statusCode: 500, title: "Create schedule failed", detail: ex.Message);
+    }
+}
 
-    // =========================================================
     // GET /api/v1/schedules/schedules
-    // جميع الجداول
-    // =========================================================
     [HttpGet("schedules/schedules")]
-    public async Task<ActionResult<IReadOnlyList<ScheduleDto>>> GetSchedules(
-        CancellationToken ct)
+    public async Task<ActionResult<IReadOnlyList<ScheduleDto>>> GetAll(CancellationToken ct)
     {
         var items = await _svc.GetAllAsync(ct);
         var list = items.Select(s => new ScheduleDto(
             s.Id, s.SubjectId, s.StartDate, s.EndDate, s.Timezone, s.Active
         )).ToList();
-
         return Ok(list);
     }
 
-    // =========================================================
-    // POST /api/v1/schedules/items
-    // إنشاء ScheduleItem (دواء ضمن جدول)
-    // =========================================================
-    [HttpPost("schedules/items")]
-    [Consumes("application/json")]
-    public async Task<ActionResult<object>> CreateScheduleItem(
-        [FromBody] CreateScheduleItemRequest body,
-        CancellationToken ct)
-    {
-        if (body is null)
-            return BadRequest("Body is required.");
-
-        var ruleRaw = body.RuleJson?.GetRawText() ?? "{}";
-
-        var id = await _svc.CreateScheduleItemAsync(
-            scheduleId: body.ScheduleId,
-            medicationId: body.MedicationId,
-            ruleJsonRaw: ruleRaw,
-            startDate: body.StartDate,
-            endDate: body.EndDate,
-            ct: ct
-        );
-
-        return Ok(new { id });
-    }
-
-    // =========================================================
     // GET /api/v1/subjects/{subjectId}/doses?from=YYYY-MM-DD&to=YYYY-MM-DD
-    // جرعات الفترة (لصفحة التذكيرات)
-    // =========================================================
     [HttpGet("subjects/{subjectId:guid}/doses")]
-    public async Task<ActionResult<IReadOnlyList<DoseDto>>> GetSubjectDoses(
-        [FromRoute] Guid subjectId,
+    public async Task<ActionResult<IReadOnlyList<DoseDto>>> GetDosesForSubject(
+        Guid subjectId,
         [FromQuery] DateOnly from,
         [FromQuery] DateOnly to,
         CancellationToken ct)
@@ -158,18 +120,53 @@ public sealed class SchedulesController : ControllerBase
         return Ok(dto);
     }
 
-    // =========================================================
+    // POST /api/v1/schedules/doses/{id}/status
+    // body: { "status":"taken|pending|missed|skipped", "note":"..." }
+    [HttpPost("schedules/doses/{id:guid}/status")]
+    [Consumes("application/json")]
+    public async Task<IActionResult> UpdateDoseStatus(
+        Guid id,
+        [FromBody] DoseStatusBody body,
+        CancellationToken ct)
+    {
+        if (!Enum.TryParse<DoseStatus>(body.Status, ignoreCase: true, out var statusEnum))
+            return BadRequest("status must be one of: pending, taken, missed, skipped");
+
+        var ok = await _svc.UpdateDoseStatusAsync(id, statusEnum, body.Note, ct);
+        if (!ok) return NotFound();
+
+        return NoContent();
+    }
+
+    // POST /api/v1/schedules/items
+    [HttpPost("schedules/items")]
+    [Consumes("application/json")]
+    public async Task<ActionResult<object>> CreateItem([FromBody] CreateScheduleItemRequest body, CancellationToken ct)
+    {
+        var ruleRaw = body.RuleJson.ValueKind == JsonValueKind.Undefined
+        ? "{}"
+        : body.RuleJson.GetRawText();
+
+        var id = await _svc.CreateScheduleItemAsync(
+            body.ScheduleId,
+            body.MedicationId,
+            ruleRaw,
+            body.StartDate,
+            body.EndDate,
+            ct
+        );
+
+        return Ok(new { id });
+    }
+
     // GET /api/v1/subjects/{subjectId}/reminders?date=YYYY-MM-DD
-    // تذكيرات اليوم الواحد (اختصار)
-    // =========================================================
     [HttpGet("subjects/{subjectId:guid}/reminders")]
     public async Task<ActionResult<IReadOnlyList<DoseDto>>> GetRemindersForDate(
-        [FromRoute] Guid subjectId,
+        Guid subjectId,
         [FromQuery] DateOnly date,
         CancellationToken ct)
     {
         var doses = await _svc.GetSubjectDosesAsync(subjectId, date, date, ct);
-
         var dto = doses.Select(d => new DoseDto(
             d.Id,
             d.SubjectId,
@@ -181,38 +178,5 @@ public sealed class SchedulesController : ControllerBase
         )).ToList();
 
         return Ok(dto);
-    }
-
-    // =========================================================
-    // POST /api/v1/schedules/doses/{id}/status
-    // body: { "status":"taken|pending|missed|skipped" , "enumStatus": null|int , "note":"..." }
-    // =========================================================
-    [HttpPost("schedules/doses/{id:guid}/status")]
-    [Consumes("application/json")]
-    public async Task<IActionResult> UpdateDoseStatus(
-        [FromRoute] Guid id,
-        [FromBody] UpdateDoseStatusBody body,
-        CancellationToken ct)
-    {
-        if (body is null) return BadRequest("Body is required.");
-
-        bool ok;
-        if (body.EnumStatus.HasValue)
-        {
-            ok = await _svc.UpdateDoseStatusAsync(id, body.EnumStatus.Value, body.Note, ct);
-        }
-        else if (!string.IsNullOrWhiteSpace(body.Status))
-        {
-            if (!Enum.TryParse<DoseStatus>(body.Status, true, out var statusEnum))
-                return BadRequest("status must be one of: pending, taken, missed, skipped");
-
-            ok = await _svc.UpdateDoseStatusAsync(id, statusEnum, body.Note, ct);
-        }
-        else
-        {
-            return BadRequest("Provide either 'status' or 'enumStatus'.");
-        }
-
-        return ok ? NoContent() : NotFound(new { message = "Dose not found" });
     }
 }

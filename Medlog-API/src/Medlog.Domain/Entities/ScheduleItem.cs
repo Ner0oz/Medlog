@@ -11,7 +11,7 @@ public sealed class ScheduleItem
     public Guid MedicationId { get; set; }
 
     // jsonb على جدول schedule_items
-    public JsonDocument RuleJson { get; set; } = JsonDocument.Parse("{}");
+    public string RuleJson { get; set; } = "{}";
 
     // وفق السكيما المعروضة لديك
     public DateOnly? StartDate { get; set; }

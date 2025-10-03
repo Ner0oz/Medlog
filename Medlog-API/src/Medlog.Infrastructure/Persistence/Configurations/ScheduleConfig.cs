@@ -20,7 +20,7 @@ public sealed class ScheduleConfig : IEntityTypeConfiguration<Schedule>
 
         // rule_json (jsonb) — سواء JsonDocument أو string، نفس الاسم
         e.Property(x => x.RuleJson)  .HasColumnName("rule_json");
-
+          
         e.Property(x => x.CreatedAt) .HasColumnName("created_at");
         e.Property(x => x.UpdatedAt) .HasColumnName("updated_at");
 

@@ -20,7 +20,7 @@ public sealed class MedlogDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
-
+     
         // --------------------------------------------
         // Users (inline mapping – كما كانت عندك)
         // --------------------------------------------
