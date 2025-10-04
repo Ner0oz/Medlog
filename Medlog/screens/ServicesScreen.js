@@ -33,7 +33,7 @@ export default function ServicesScreen() {
       label: 'السجل الطبي الشامل',
       icon: { lib: 'MaterialCommunityIcons', name: 'clipboard-text' },
       desc: 'استعرض سجلك الطبي المصرَّح به وشارك البيانات مع الجهات الطبية عند الحاجة.',
-      onPress: () => {}, // أضف مسار الصفحة لاحقًا
+      onPress: () => router.push('/(main)/medical-record') // أضف مسار الصفحة لاحقًا
     },
   ];
 
