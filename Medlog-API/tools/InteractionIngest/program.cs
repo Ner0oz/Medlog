@@ -1,4 +1,4 @@
-// tools/InteractionIngest/program.cs
+// tools/InteractionIngest/program.cs (NO SDF / NO drug_keys)
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -14,19 +14,20 @@ static string? GetOpt(string[] args, string key)
     => args.FirstOrDefault(a => a.StartsWith($"--{key}=", StringComparison.OrdinalIgnoreCase))
          ?.Split('=', 2)[1];
 
-// ----------------- Config (args → env → default) -----------------
+// ----------------- Config -----------------
 var zipPath = GetOpt(args, "zip")
            ?? Environment.GetEnvironmentVariable("DRUGBANK_ZIP")
-           ?? "/absolute/path/to/Drugbank-Data/drugbank_all_full_database.xml.zip";
+           ?? "/home/ner0/Projects/Senior-Project---Medlog/Drugbank-Data/drugbank_all_full_database.xml.zip";
 
 var pgConn  = GetOpt(args, "conn")
            ?? Environment.GetEnvironmentVariable("PG_CONN")
-           ?? throw new Exception("Set PG_CONN env var or pass --conn=... (Supabase Postgres connection string).");
+           ?? throw new Exception("Set PG_CONN env var or pass --conn=...");
 
-// Optional: a debug pair to assert survives canonicalization (Sildenafil ↔ Nitroglycerin)
-var dbgA = GetOpt(args, "dbgA") ?? "DB00203";
-var dbgB = GetOpt(args, "dbgB") ?? "DB00727";
+var vocabZip = GetOpt(args, "vocab")
+           ?? Environment.GetEnvironmentVariable("DRUGBANK_VOCAB_ZIP")
+           ?? "/home/ner0/Projects/Senior-Project---Medlog/Drugbank-Data/drugbank_all_drugbank_vocabulary.csv.zip";
 
+const bool USE_XML_SYNONYMS = false; // keep false to avoid junk names
 var maxSummaryLen = 240;
 
 Console.WriteLine($"ZIP: {zipPath}");
@@ -40,37 +41,130 @@ static string StripDiacritics(string text)
     foreach (var c in norm)
     {
         var cat = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c);
-        if (cat != System.Globalization.UnicodeCategory.NonSpacingMark)
-            sb.Append(c);
+        if (cat != System.Globalization.UnicodeCategory.NonSpacingMark) sb.Append(c);
     }
     return sb.ToString().Normalize(NormalizationForm.FormC);
+}
+
+static string NormHeader(string s)
+{
+    s = s?.Trim() ?? "";
+    s = s.ToLowerInvariant();
+    s = Regex.Replace(s, @"\s+", " ");
+    s = s.Replace("_", " ").Replace("-", " ");
+    s = Regex.Replace(s, @"[^a-z0-9 ]+", "");
+    return Regex.Replace(s, @"\s+", " ").Trim();
+}
+
+static bool LooksLikeCode(string s)
+    => Regex.IsMatch(s ?? "", @"^(db\d{3,}|[0-9\-_./]+)$", RegexOptions.IgnoreCase);
+static bool LooksLikeCompany(string s)
+{
+    if (string.IsNullOrWhiteSpace(s)) return false;
+    return Regex.IsMatch(s, @"(?i)\b(inc|ltd|llc|group|company|co\.|corp|pharma|laboratories|lab|labs|ag|gmbh)\b");
+}
+static bool LooksLikeKit(string s)
+{
+    if (string.IsNullOrWhiteSpace(s)) return false;
+    var t = s.ToLowerInvariant();
+    return t.Contains("kit") || t.Contains("first aid") || Regex.IsMatch(t, @"\b(ml|mg|tablet|tabs|caps|pack|box)\b");
+}
+static bool LooksLikeGeneOrTransporter(string s)
+{
+    if (string.IsNullOrWhiteSpace(s)) return false;
+    var t = s.Trim();
+    return Regex.IsMatch(t, @"^(CYP\d+[A-Z]?\d*|UGT\d+[A-Z]?\d*|ABC[ABCG]\d+|SLCO\d+|SLC\d+)$", RegexOptions.IgnoreCase);
+}
+static bool LooksLikeBioTerm(string s)
+{
+    if (string.IsNullOrWhiteSpace(s)) return false;
+    var t = s.ToLowerInvariant();
+    return Regex.IsMatch(t, @"\b(receptor|protein|antigen|peptide|monoclonal|antibody|fragment|clone|subunit)\b");
+}
+static bool LooksLikeShortAllCaps(string s)
+{
+    if (string.IsNullOrWhiteSpace(s)) return false;
+    var t = s.Trim();
+    return t.Length <= 6 && t.ToUpperInvariant() == t && t.Any(char.IsLetter);
+}
+static bool HasLetter(string s) => !string.IsNullOrWhiteSpace(s) && s.Any(char.IsLetter);
+static bool LooksLikeInChIKey(string s)
+{
+    if (string.IsNullOrWhiteSpace(s)) return false;
+    return Regex.IsMatch(s.Trim(), @"^[A-Z]{14}-[A-Z]{10}-[A-Z]$");
+}
+
+static bool IsGoodSynonym(string s)
+{
+    if (!HasLetter(s)) return false;
+    if (LooksLikeCode(s)) return false;
+    if (LooksLikeCompany(s)) return false;
+    if (LooksLikeKit(s)) return false;
+    if (LooksLikeGeneOrTransporter(s)) return false;
+    if (LooksLikeBioTerm(s)) return false;
+    if (LooksLikeShortAllCaps(s)) return false;
+    if (LooksLikeInChIKey(s)) return false;
+    return true;
+}
+
+static string PickNiceCanonical(IEnumerable<string> syns)
+{
+    var cands = syns.Where(IsGoodSynonym).Select(x => x.Trim())
+                    .Distinct(StringComparer.Ordinal).ToList();
+    static int WordCount(string s) => s.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+    return cands.OrderByDescending(WordCount)
+                .ThenByDescending(s => s.Length)
+                .ThenBy(s => s.ToLowerInvariant())
+                .FirstOrDefault() ?? "";
 }
 
 static string Norm(string s)
 {
     s = StripDiacritics(s).ToLowerInvariant();
     s = Regex.Replace(s, @"\s+", " ").Trim();
-    s = Regex.Replace(s, @"[^a-z0-9]+", ""); // compact for equality lookups
-    return s;
+    return Regex.Replace(s, @"[^a-z0-9]+", "");
 }
 
-static int Rank(string sev) => sev switch { "high" => 3, "moderate" => 2, "low" => 1, _ => 0 };
-static string MaxSev(string a, string b) => Rank(a) >= Rank(b) ? a : b;
+static int Rank(string sev) => sev switch
+{
+    "high"      => 3,
+    "moderate"  => 2,
+    "low"       => 1,
+    _           => 0
+};
+
+// Normalize the value that comes from <severity> exactly (no heuristics)
+static string FromSeverityTag(string? s)
+{
+    if (string.IsNullOrWhiteSpace(s)) return "";
+    var t = s.Trim().ToLowerInvariant();
+
+    // Common DrugBank variants
+    if (t is "major" or "high" or "contraindicated" or "severe" or "serious")
+        return "high";
+    if (t is "moderate" or "medium")
+        return "moderate";
+    if (t is "minor" or "low")
+        return "low";
+
+    // DrugBank sometimes leaves blank or uses "N/A"
+    if (t is "n/a" or "na" or "none" or "unknown")
+        return "";
+
+    return "";
+}
 
 static string ClassifyTokens(string text)
 {
     var t = text.ToLowerInvariant();
 
-    // HIGH — strong red flags / contraindications / serious outcomes
-    if (t.Contains("contraindicat") || t.Contains("do not use") || t.Contains("avoid combination") || t.Contains("avoid concomitant") ||
-        t.Contains("not recommended together") || t.Contains("life-threatening") || t.Contains("fatal") ||
-        t.Contains("major") || t.Contains("severe") || t.Contains("significant and clinically relevant") ||
-        (t.Contains("bleeding") && (t.Contains("increase") || t.Contains("risk") || t.Contains("enhance"))) ||
-        (t.Contains("qt prolong") && (t.Contains("increase") || t.Contains("risk") || t.Contains("torsade"))) ||
-        t.Contains("respiratory depression") || (t.Contains("cns depress") && t.Contains("increase")))
-        return "high";
+    // low
+    if (t.Contains("minor") ||
+        t.Contains("no clinically significant") ||
+        t.Contains("unlikely to be clinically significant"))
+        return "low";
 
-    // MODERATE — monitor/adjust/caution patterns
+    // moderate
     if (t.Contains("moderate") || t.Contains("monitor") || t.Contains("close monitoring") ||
         t.Contains("dose adjust") || t.Contains("dosage adjust") || t.Contains("adjust dose") ||
         t.Contains("use caution") || t.Contains("exercise caution") ||
@@ -78,26 +172,39 @@ static string ClassifyTokens(string text)
         t.Contains("potentiate") || t.Contains("enhance") || t.Contains("diminish") ||
         t.Contains("hypotension") || t.Contains("sedation") || t.Contains("cns depression") ||
         t.Contains("hyperkalemia") || t.Contains("hepatotoxic") || t.Contains("nephrotoxic") ||
-        t.Contains("qt prolong"))
+        t.Contains("qt prolong") || t.Contains("qt prolongation"))
         return "moderate";
 
-    // LOW — explicitly minor
-    if (t.Contains("minor") || t.Contains("no clinically significant") || t.Contains("unlikely to be clinically significant"))
-        return "low";
+    // high
+    if (t.Contains("major") || t.Contains("severe") || t.Contains("serious") ||
+        t.Contains("contraindicat") || t.Contains("do not use") ||
+        t.Contains("avoid combination") || t.Contains("avoid concomitant") ||
+        t.Contains("not recommended together") || t.Contains("life-threatening") || t.Contains("fatal") ||
+        t.Contains("torsade") || t.Contains("respiratory depression"))
+        return "high";
 
     return "unknown";
 }
 
 static string MapSeverity(string? sevText, string? desc)
 {
-    var s1 = string.IsNullOrWhiteSpace(sevText) ? "unknown" : ClassifyTokens(sevText);
-    var s2 = string.IsNullOrWhiteSpace(desc)    ? "unknown" : ClassifyTokens(desc);
-    return MaxSev(s1, s2);
+    // 1) exact tag mapping first
+    var direct = FromSeverityTag(sevText);
+    if (!string.IsNullOrEmpty(direct)) return direct;
+
+    // 2) then heuristics on the free-text description
+    if (!string.IsNullOrWhiteSpace(desc))
+    {
+        var byText = ClassifyTokens(desc);
+        if (byText != "unknown") return byText;
+    }
+
+    return "unknown";
 }
 
 static string Shorten(string? s, int max) => string.IsNullOrEmpty(s) ? "" : (s!.Length > max ? s[..max] + "…" : s);
 
-// Read all TEXT/CDATA inside the current element (even with children), then skip it on the outer reader.
+// Read all TEXT/CDATA inside the current element, then skip it on the outer reader.
 static string ReadElementTextAndSkip(XmlReader r)
 {
     using var inner = r.ReadSubtree();
@@ -110,31 +217,177 @@ static string ReadElementTextAndSkip(XmlReader r)
 }
 
 // ----------------- In-memory stores -----------------
-var idToName       = new Dictionary<string, string>(capacity: 300_000, StringComparer.Ordinal); // primaryId -> canonical
-var aliasToPrimary = new Dictionary<string, string>(StringComparer.Ordinal);                    // anyId -> primaryId
-var nameRows       = new HashSet<(string id, string norm)>();
-var interactionsRaw = new Dictionary<(string a, string b), (string sev, string? summary)>(capacity: 2_000_000);
+var idToName        = new Dictionary<string, string>(300_000, StringComparer.Ordinal); // primaryId -> canonical
+var aliasToPrimary  = new Dictionary<string, string>(StringComparer.Ordinal);          // anyId -> primaryId
+var nameRows        = new HashSet<(string id, string norm)>();
+var interactionsRaw = new Dictionary<(string a, string b), (string sev, string? summary)>(2_000_000);
 
-// ----------------- Per-drug processing -----------------
+// From CSV (authoritative)
+var canonCsv = new Dictionary<string,string>(StringComparer.Ordinal);  // DBID -> canonical
+var synsCsv  = new Dictionary<string,List<string>>(StringComparer.Ordinal); // DBID -> synonyms
+var typeCsv  = new Dictionary<string,string>(StringComparer.Ordinal);  // DBID -> type/category
+
+// ----------------- CSV loader -----------------
+static List<string> SplitCsvLine(string line)
+{
+    var res = new List<string>();
+    var sb = new StringBuilder();
+    var inQ = false;
+    for (int i = 0; i < line.Length; i++)
+    {
+        char c = line[i];
+        if (c == '"')
+        {
+            if (inQ && i+1 < line.Length && line[i+1] == '"') { sb.Append('"'); i++; }
+            else inQ = !inQ;
+        }
+        else if (c == ',' && !inQ) { res.Add(sb.ToString()); sb.Clear(); }
+        else sb.Append(c);
+    }
+    res.Add(sb.ToString());
+    return res;
+}
+static IEnumerable<string> SplitSynonyms(string s)
+{
+    if (string.IsNullOrWhiteSpace(s)) yield break;
+    foreach (var part in s.Split(new[] { ';', '|' }, StringSplitOptions.RemoveEmptyEntries))
+    {
+        var t = part.Trim();
+        if (t.Length > 0) yield return t;
+    }
+}
+static bool LooksLikeDrugType(string t)
+{
+    if (string.IsNullOrWhiteSpace(t)) return true;
+    t = t.ToLowerInvariant();
+    if (t.Contains("small molecule")) return true;
+    if (t.Contains("biotech")) return true;
+    if (t.Contains("nutraceutical")) return true;
+    // obvious non-drug buckets
+    if (t.Contains("protein") || t.Contains("enzyme") || t.Contains("gene") ||
+        t.Contains("target") || t.Contains("carrier") || t.Contains("transporter") ||
+        t.Contains("kit") || t.Contains("device") || t.Contains("company")) return false;
+    return true;
+}
+
+void LoadVocabularyCsv(
+    string zipPath,
+    Dictionary<string,string> canonCsv,
+    Dictionary<string,List<string>> synsCsv,
+    Dictionary<string,string> typeCsv)
+{
+    if (!File.Exists(zipPath))
+    {
+        Console.WriteLine($"[VOCAB] File not found: {zipPath}. Skipping vocabulary load.");
+        return;
+    }
+    Console.WriteLine("[VOCAB] Loading vocabulary CSV…");
+
+    using var z = ZipFile.OpenRead(zipPath);
+    var entry = z.Entries.FirstOrDefault(e => e.FullName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase));
+    if (entry is null) { Console.WriteLine("[VOCAB] No .csv inside zip. Skipping."); return; }
+
+    using var s = entry.Open();
+    using var r = new StreamReader(s, Encoding.UTF8, true);
+
+    var header = r.ReadLine();
+    if (header is null) { Console.WriteLine("[VOCAB] Empty file."); return; }
+
+    var headers = SplitCsvLine(header).Select(NormHeader).ToList();
+    var idxByName = headers.Select((h,i) => (h,i)).ToDictionary(t => t.h, t => t.i);
+
+    int Col(params string[] aliases)
+    {
+        foreach (var a in aliases.Select(NormHeader))
+            if (idxByName.TryGetValue(a, out var ix)) return ix;
+        return -1;
+    }
+
+    int iId   = Col("drugbank id", "accession number", "id", "drugbankid");
+    int iName = Col("name", "common name", "drug name");
+    int iType = Col("type", "drug type", "category");
+    var synCols = new int[] {
+        Col("synonyms"), Col("synonym"),
+        Col("brand names"), Col("brands"),
+        Col("international brands"), Col("international brand names"),
+        Col("product names")
+    }.Where(x => x >= 0).Distinct().ToArray();
+
+    if (iId < 0 || iName < 0)
+    {
+        Console.WriteLine("[VOCAB] Couldn’t find required columns. Headers were:");
+        for (int i = 0; i < headers.Count; i++) Console.WriteLine($"  [{i}] {headers[i]}");
+        Console.WriteLine("[VOCAB] Skipping.");
+        return;
+    }
+
+    string? line;
+    int kept = 0, skipped = 0;
+    while ((line = r.ReadLine()) is not null)
+    {
+        var cells = SplitCsvLine(line);
+        string Cell(int i) => (i >= 0 && i < cells.Count) ? cells[i].Trim() : "";
+
+        var id   = Cell(iId);
+        var name = Cell(iName);
+        var typ  = Cell(iType);
+
+        if (string.IsNullOrWhiteSpace(id)) continue;
+        if (!LooksLikeDrugType(typ)) { skipped++; continue; }
+
+        if (!canonCsv.ContainsKey(id) && !string.IsNullOrWhiteSpace(name))
+            canonCsv[id] = name;
+
+        foreach (var sc in synCols)
+        {
+            foreach (var syn in SplitSynonyms(Cell(sc)))
+            {
+                if (!synsCsv.TryGetValue(id, out var list))
+                    synsCsv[id] = list = new List<string>();
+                if (!list.Contains(syn, StringComparer.Ordinal)) list.Add(syn);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(typ))
+            typeCsv[id] = typ;
+
+        kept++;
+    }
+
+    Console.WriteLine($"[VOCAB] Loaded: kept={kept}, skipped(non-drug)={skipped}");
+}
+
+// ----------------- XML parse (IDs + interactions) -----------------
+static IEnumerable<string> SplitPossibleIds(string s)
+{
+    if (string.IsNullOrWhiteSpace(s)) yield break;
+    foreach (var part in Regex.Split(s, @"[;,|\s]+"))
+    {
+        var t = part.Trim();
+        if (t.Length == 0) continue;
+        if (Regex.IsMatch(t, @"^DB\d{5}$", RegexOptions.IgnoreCase)) yield return t.ToUpperInvariant();
+    }
+}
+
 void ProcessDrug(XmlReader sub)
 {
-    sub.Read(); // position at <drug>
-    if (!(sub.NodeType == XmlNodeType.Element && sub.LocalName == "drug"))
-        return;
-    int baseDepth = sub.Depth;
+    sub.Read();
+    if (!(sub.NodeType == XmlNodeType.Element && sub.LocalName == "drug")) return;
 
+    int baseDepth = sub.Depth;
     string? primaryId = null;
     string? canon = null;
-    var allIds = new List<string>(8); // include primary + salts + any aliases we capture
-    var syns = new List<string>(16);
-    var ix = new List<(string partnerId, string? desc, string? sev)>(capacity: 64);
+    bool gotTopLevelName = false;
+
+    var allIds = new List<string>(8);
+    var syns   = new List<string>(32);
+    var ix     = new List<(string partnerId, string? desc, string? sev)>(64);
 
     while (sub.Read())
     {
         if (sub.NodeType != XmlNodeType.Element) continue;
         var ln = sub.LocalName;
 
-        // Primary IDs (immediate child of <drug>)
         if (ln == "drugbank-id" && sub.Depth == baseDepth + 1)
         {
             bool isPrimary = string.Equals(sub.GetAttribute("primary"), "true", StringComparison.OrdinalIgnoreCase);
@@ -147,28 +400,24 @@ void ProcessDrug(XmlReader sub)
             continue;
         }
 
-        // Canonical name (immediate child)
-        if (ln == "name" && canon is null && sub.Depth == baseDepth + 1)
+        if (ln == "name" && sub.Depth == baseDepth + 1 && !gotTopLevelName)
         {
-            canon = ReadElementTextAndSkip(sub);
+            var n = ReadElementTextAndSkip(sub).Trim();
+            if (!string.IsNullOrEmpty(n))
+            {
+                canon = n;
+                gotTopLevelName = true;
+            }
             continue;
         }
 
-        // Synonyms / brands (any depth)
-        if (ln == "synonym")
+        if (USE_XML_SYNONYMS && ln == "synonym")
         {
-            var s = ReadElementTextAndSkip(sub);
-            if (!string.IsNullOrWhiteSpace(s)) syns.Add(s);
-            continue;
-        }
-        if (ln == "international-brand")
-        {
-            var b = ReadElementTextAndSkip(sub);
-            if (!string.IsNullOrWhiteSpace(b)) syns.Add(b);
+            var s = ReadElementTextAndSkip(sub).Trim();
+            if (IsGoodSynonym(s)) syns.Add(s);
             continue;
         }
 
-        // SALTS: capture salt IDs and alias them to the current drug's primary
         if (ln == "salts")
         {
             using var saltsSub = sub.ReadSubtree();
@@ -180,18 +429,16 @@ void ProcessDrug(XmlReader sub)
                     var sid = ReadElementTextAndSkip(saltsSub);
                     if (!string.IsNullOrWhiteSpace(sid))
                         allIds.Add(sid.Trim());
-                    continue;
                 }
             }
-            sub.Skip(); // advance past </salts>
+            sub.Skip();
             continue;
         }
 
-        // DRUG INTERACTION blocks
         if (ln == "drug-interaction")
         {
             using var ixSub = sub.ReadSubtree();
-            ixSub.Read(); // position at <drug-interaction>
+            ixSub.Read();
 
             var partnerIds = new List<string>(2);
             string? desc = null;
@@ -207,50 +454,43 @@ void ProcessDrug(XmlReader sub)
                     var cand = ReadElementTextAndSkip(ixSub);
                     if (!string.IsNullOrWhiteSpace(cand))
                         partnerIds.Add(cand.Trim());
-                    continue;
                 }
-                else if (iln == "description")
-                {
-                    desc = ReadElementTextAndSkip(ixSub);
-                    continue;
-                }
-                else if (iln == "severity")
-                {
-                    sev = ReadElementTextAndSkip(ixSub); // may be absent; we classify from desc as well
-                    continue;
-                }
-
-                ixSub.Skip();
+                else if (iln == "description") desc = ReadElementTextAndSkip(ixSub);
+                else if (iln == "severity")    sev  = ReadElementTextAndSkip(ixSub);
             }
-
-            // advance outer reader past </drug-interaction>
             sub.Skip();
 
-            // Add an interaction for each NON-self id: skip ANY id that belongs to this drug (primary or alias/salt)
-            foreach (var pidCandidate in partnerIds)
+            foreach (var pid in partnerIds)
             {
-                if (string.IsNullOrWhiteSpace(pidCandidate)) continue;
-                if (allIds.Contains(pidCandidate)) continue; // skip any self ID (primary or salt/alias)
-                ix.Add((pidCandidate, desc, sev));
+                if (string.IsNullOrWhiteSpace(pid)) continue;
+                if (allIds.Contains(pid)) continue; // skip self/salt
+                ix.Add((pid, desc, sev));
             }
-
             continue;
         }
 
-        // Do NOT have a generic sub.Skip() here; let the reader enter wrappers like <drug-interactions>
-        // If you want, explicitly allow the wrapper:
         if (ln == "drug-interactions") { continue; }
     }
 
     if (primaryId is null) return;
 
-    // Alias mapping for this drug (primary + salts/aliases -> primary)
+    // CSV overrides name/synonyms
+    if (typeCsv.TryGetValue(primaryId, out var typCsv) && !LooksLikeDrugType(typCsv)) return;
+    if (canonCsv.TryGetValue(primaryId, out var csvName) && !string.IsNullOrWhiteSpace(csvName))
+        canon = csvName;
+    if (synsCsv.TryGetValue(primaryId, out var csvSyns)) syns.AddRange(csvSyns);
+
+    if (string.IsNullOrWhiteSpace(canon))
+    {
+        var picked = PickNiceCanonical(syns);
+        if (!string.IsNullOrWhiteSpace(picked)) canon = picked;
+    }
+    canon ??= primaryId;
+
     foreach (var id in allIds.Distinct(StringComparer.Ordinal))
         aliasToPrimary[id] = primaryId;
-    aliasToPrimary[primaryId] = primaryId; // self
+    aliasToPrimary[primaryId] = primaryId;
 
-    // names
-    canon ??= primaryId;
     idToName[primaryId] = canon;
     syns.Add(canon);
     foreach (var s in syns)
@@ -260,42 +500,34 @@ void ProcessDrug(XmlReader sub)
         nameRows.Add((primaryId, n));
     }
 
-    // DEBUG: print a few partners seen for the two drugs of interest
-    if (primaryId == dbgA || primaryId == dbgB)
-    {
-        Console.WriteLine($"DEBUG partners found in XML for {primaryId} (count={ix.Count}):");
-        foreach (var (pidX, _, _) in ix.Take(15))
-            Console.WriteLine($"  -> {pidX}");
-    }
-
-    // interactions (keep raw ids for now; canonicalize later)
     foreach (var (pidRaw, desc, sevText) in ix)
     {
         var a = string.CompareOrdinal(primaryId, pidRaw) < 0 ? primaryId : pidRaw;
         var b = a == primaryId ? pidRaw : primaryId;
-        var sev = MapSeverity(sevText, desc);
-        var key = (a, b);
+var sev = MapSeverity(sevText, desc);
+if (sev == "unknown") continue;  // <- add this line to drop unknowns
 
-        if (interactionsRaw.TryGetValue(key, out var cur))
-        {
-            if (Rank(sev) > Rank(cur.sev))
-                interactionsRaw[key] = (sev, Shorten(desc, maxSummaryLen));
-        }
-        else
-        {
-            interactionsRaw[key] = (sev, Shorten(desc, maxSummaryLen));
-        }
+var key = (a, b);
+if (interactionsRaw.TryGetValue(key, out var cur))
+{
+    if (Rank(sev) > Rank(cur.sev))
+        interactionsRaw[key] = (sev, Shorten(desc, maxSummaryLen));
+}
+else
+{
+    interactionsRaw[key] = (sev, Shorten(desc, maxSummaryLen));
+}
     }
 }
 
-// ----------------- Open zip & stream parse -----------------
-if (!File.Exists(zipPath))
-    throw new FileNotFoundException("ZIP not found", zipPath);
+// ===== Load CSV first, then XML =====
+LoadVocabularyCsv(vocabZip, canonCsv, synsCsv, typeCsv);
+
+if (!File.Exists(zipPath)) throw new FileNotFoundException("ZIP not found", zipPath);
 
 Console.WriteLine("Opening ZIP…");
 using var zip = ZipFile.OpenRead(zipPath);
-var entry = zip.Entries
-    .OrderByDescending(e => e.Length)
+var entry = zip.Entries.OrderByDescending(e => e.Length)
     .FirstOrDefault(e => e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
     ?? throw new FileNotFoundException("No .xml entry found inside ZIP.");
 
@@ -322,23 +554,12 @@ while (reader.Read())
 sw.Stop();
 Console.WriteLine($"Parsing done in {sw.Elapsed}. Drugs={drugCount:N0}, Names={nameRows.Count:N0}, RawPairs={interactionsRaw.Count:N0}");
 
-// Optional debug: counts touching the debug IDs
-var rawTouchA = interactionsRaw.Keys.Count(k => k.a == dbgA || k.b == dbgA);
-var rawTouchB = interactionsRaw.Keys.Count(k => k.a == dbgB || k.b == dbgB);
-Console.WriteLine($"DEBUG raw touch counts: {dbgA}={rawTouchA}, {dbgB}={rawTouchB}");
-bool rawHasDbg = interactionsRaw.ContainsKey((dbgA, dbgB)) || interactionsRaw.ContainsKey((dbgB, dbgA));
-Console.WriteLine($"DEBUG raw contains {dbgA}↔{dbgB}? {rawHasDbg}");
-
-// ----------------- Canonicalize to primary IDs (tolerant) -----------------
+// Canonicalize pairs (alias salts to primaries; no stereochemistry families)
 Console.WriteLine("Canonicalizing interaction pairs…");
 string Canon(string id) => aliasToPrimary.TryGetValue(id, out var prim) ? prim : id;
 
-int totalRaw = interactionsRaw.Count;
-int dropSame = 0;
-int mergedStronger = 0;
-int keptPairs = 0;
-
-var interactions = new Dictionary<(string a, string b), (string sev, string? summary)>(capacity: totalRaw);
+var interactions = new Dictionary<(string a, string b), (string sev, string? summary)>(interactionsRaw.Count);
+int dropSame = 0, mergedStronger = 0, keptPairs = 0;
 
 foreach (var (key, val) in interactionsRaw)
 {
@@ -364,31 +585,18 @@ foreach (var (key, val) in interactionsRaw)
     }
 }
 
-Console.WriteLine(
-    $"Canonical pairs: unique={interactions.Count:N0}, keptNew={keptPairs:N0}, " +
-    $"mergedStronger={mergedStronger:N0}, dropSame={dropSame:N0}, fromRaw={totalRaw:N0}");
+Console.WriteLine($"Canonical pairs: unique={interactions.Count:N0}, keptNew={keptPairs:N0}, mergedStronger={mergedStronger:N0}, dropSame={dropSame:N0}");
 
-// Optional debug: ensure the pair still exists after canonicalization
-var ca = string.CompareOrdinal(dbgA, dbgB) < 0 ? dbgA : dbgB;
-var cb = ca == dbgA ? dbgB : dbgA;
-var canTouchA = interactions.Keys.Count(k => k.a == dbgA || k.b == dbgA);
-var canTouchB = interactions.Keys.Count(k => k.a == dbgB || k.b == dbgB);
-Console.WriteLine($"DEBUG canonical touch counts: {dbgA}={canTouchA}, {dbgB}={canTouchB}");
-Console.WriteLine($"DEBUG canonical first partners for {dbgA}: {string.Join(", ", interactions.Keys.Where(k => k.a == dbgA || k.b == dbgA).Select(k => k.a == dbgA ? k.b : k.a).Take(10))}");
-Console.WriteLine($"DEBUG canonical first partners for {dbgB}: {string.Join(", ", interactions.Keys.Where(k => k.a == dbgB || k.b == dbgB).Select(k => k.a == dbgB ? k.b : k.a).Take(10))}");
-Console.WriteLine($"DEBUG canonical contains {dbgA}↔{dbgB}? {interactions.ContainsKey((ca, cb))}");
-
-// --- SAFETY FILL: ensure every referenced ID in interactions exists in idToName (drugs) ---
+// Safety: ensure every ID in interactions exists in drugs
 int added = 0;
 foreach (var (a, b) in interactions.Keys)
 {
     if (!idToName.ContainsKey(a)) { idToName[a] = a; added++; }
     if (!idToName.ContainsKey(b)) { idToName[b] = b; added++; }
 }
-Console.WriteLine($"Safety fill: added {added} missing drug IDs so FKs won't fail.");
+Console.WriteLine($"Safety fill: added {added} missing drug IDs.");
 
-
-// ----------------- DB: ensure tables/types/indexes -----------------
+// ----------------- DB -----------------
 Console.WriteLine("Connecting to Postgres…");
 await using var ds = NpgsqlDataSource.Create(pgConn);
 await using var conn = await ds.OpenConnectionAsync();
@@ -403,8 +611,9 @@ try
     ", conn);
     await tune.ExecuteNonQueryAsync();
 }
-catch { /* some hosts disallow SET; safe to ignore */ }
+catch {}
 
+// Ensure tables (no drug_keys)
 await EnsureTablesAsync(conn);
 
 // clean refresh (truncate in FK-friendly order)
@@ -416,7 +625,7 @@ await using (var tcmd = new NpgsqlCommand(@"
     await tcmd.ExecuteNonQueryAsync();
 }
 
-// ----------------- Import DRUGS -----------------
+// Import DRUGS
 Console.WriteLine("Importing DRUGS…");
 await using (var impDrugs = conn.BeginBinaryImport("copy public.drugs (drugbank_id,name) from stdin (format binary)"))
 {
@@ -429,7 +638,7 @@ await using (var impDrugs = conn.BeginBinaryImport("copy public.drugs (drugbank_
     await impDrugs.CompleteAsync();
 }
 
-// ----------------- Import DRUG_NAMES -----------------
+// Import DRUG_NAMES
 Console.WriteLine("Importing DRUG_NAMES…");
 await using (var impNames = conn.BeginBinaryImport("copy public.drug_names (drugbank_id,name_norm) from stdin (format binary)"))
 {
@@ -442,48 +651,58 @@ await using (var impNames = conn.BeginBinaryImport("copy public.drug_names (drug
     await impNames.CompleteAsync();
 }
 
-// ----------------- Import INTERACTIONS (chunked) -----------------
+// Import INTERACTIONS
+// ----------------- Import INTERACTIONS (CHUNKED to avoid long-running single COPY) -----------------
 Console.WriteLine("Importing INTERACTIONS…");
+
+// how many rows per COPY batch
 const int CHUNK = 100_000;
-int edgeCount = 0;
+
+// optional: long overall timeout for this phase
+using var ctsCopy = new CancellationTokenSource(TimeSpan.FromHours(2));
+
+int written = 0;
 int inChunk = 0;
 
+// start first importer
 await using var firstImp = conn.BeginBinaryImport(
     "copy public.interactions (a_id,b_id,severity,summary) from stdin (format binary)");
-var curImp = firstImp;
+var imp = firstImp;
 
 foreach (var (key, val) in interactions)
 {
-    curImp.StartRow();
-    curImp.Write(key.a, NpgsqlTypes.NpgsqlDbType.Text);
-    curImp.Write(key.b, NpgsqlTypes.NpgsqlDbType.Text);
-    curImp.Write(val.sev, NpgsqlTypes.NpgsqlDbType.Text);
-    curImp.Write(val.summary ?? "", NpgsqlTypes.NpgsqlDbType.Text);
+    imp.StartRow();
+    imp.Write(key.a, NpgsqlTypes.NpgsqlDbType.Text);
+    imp.Write(key.b, NpgsqlTypes.NpgsqlDbType.Text);
+    imp.Write(val.sev, NpgsqlTypes.NpgsqlDbType.Text);
+    imp.Write(val.summary ?? "", NpgsqlTypes.NpgsqlDbType.Text);
 
-    edgeCount++;
+    written++;
     inChunk++;
 
     if (inChunk >= CHUNK)
     {
-        await curImp.CompleteAsync();
-        await curImp.DisposeAsync();
+        // finish this chunk and start a new importer
+        await imp.CompleteAsync(ctsCopy.Token);
+        await imp.DisposeAsync();
 
-        var newImp = conn.BeginBinaryImport(
+        Console.WriteLine($"  wrote {written:N0} rows… (flushed)");
+
+        // start a fresh COPY for the next chunk
+        imp = conn.BeginBinaryImport(
             "copy public.interactions (a_id,b_id,severity,summary) from stdin (format binary)");
-        curImp = newImp;
         inChunk = 0;
-
-        if (edgeCount % (CHUNK * 5) == 0)
-            Console.WriteLine($"  wrote {edgeCount:N0} rows…");
     }
 }
 
-await curImp.CompleteAsync();
-await curImp.DisposeAsync();
+// flush last partial chunk
+await imp.CompleteAsync(ctsCopy.Token);
+await imp.DisposeAsync();
 
-Console.WriteLine($"Import complete. Rows: drugs={idToName.Count:N0}, names={nameRows.Count:N0}, interactions={edgeCount:N0}");
+Console.WriteLine($"Import complete. Rows: drugs={idToName.Count:N0}, names={nameRows.Count:N0}, interactions={written:N0}");
 
-// ----------------- Helpers -----------------
+
+// ----- DB schema (no drug_keys) -----
 static async Task EnsureTablesAsync(NpgsqlConnection conn)
 {
     var sql = """
@@ -499,9 +718,6 @@ static async Task EnsureTablesAsync(NpgsqlConnection conn)
       name_norm   text not null,
       unique (drugbank_id, name_norm)
     );
-
-    create index if not exists drug_names_name_norm_idx on public.drug_names (name_norm);
-    create index if not exists drug_names_norm_trgm on public.drug_names using gin (name_norm gin_trgm_ops);
 
     do $$ begin
       if not exists (select 1 from pg_type where typname = 'interaction_severity') then
@@ -522,7 +738,6 @@ static async Task EnsureTablesAsync(NpgsqlConnection conn)
     create index if not exists ix_interactions_a on public.interactions(a_id);
     create index if not exists ix_interactions_b on public.interactions(b_id);
     """;
-
     await using var cmd = new NpgsqlCommand(sql, conn);
     await cmd.ExecuteNonQueryAsync();
 }

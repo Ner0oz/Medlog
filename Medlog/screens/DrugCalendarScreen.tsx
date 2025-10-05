@@ -1,3 +1,4 @@
+// screens/DrugCalendarScreen.tsx
 import React from 'react';
 import {
   View,
@@ -5,21 +6,21 @@ import {
   StyleSheet,
   Pressable,
   FlatList,
-  SafeAreaView,
   TextInput,
   ScrollView,
   Alert,
   Modal,
   Platform,
   Dimensions,
-  I18nManager,
 } from 'react-native';
-import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import DateTimePicker, {
   DateTimePickerEvent,
   DateTimePickerAndroid,
 } from '@react-native-community/datetimepicker';
 import { useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context'; // ✅ مهم
+import TopBar from '../components/TopBar'; // ✅ لازم يكون متوفر عندك
 
 const { width } = Dimensions.get('window');
 const guidelineBaseWidth = 375;
@@ -160,32 +161,13 @@ export default function DrugCalendarScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
-      {/* ╭── الدوائر الزخرفية (خلفية) ───────────────────────╮ */}
-      <View style={styles.topCircleBig} />
-      <View style={styles.topCircleSmall} />
-      <View style={styles.bottomCircleBig} />
-      <View style={styles.bottomCircleSmall} />
-      {/* ╰──────────────────────────────────────────────────╯ */}
-
-      {/* هيدر الرجوع */}
-      <View style={styles.backHeader}>
-      <Pressable onPress={() => router.replace('./services')} style={styles.backBtn} hitSlop={8}>
-    <View style={styles.backRow}>
-    <Text style={styles.backText}>الرجوع</Text>
-    <Ionicons
-      name="chevron-forward-outline"
-      size={scale(20)}
-      color="#007AC2"
-      style={{ marginStart: scale(6) }}
-    />
-  </View>
-</Pressable>
-      </View>
+    <SafeAreaView style={styles.safe} edges={['left','right','bottom']}>
+      {/* ✅ TopBar بدون شريط أبيض فوق */}
+      <TopBar title="إدارة الأدوية" onBack={() => router.replace('./services')} />
 
       <ScrollView contentContainerStyle={styles.pageContent} showsVerticalScrollIndicator={false}>
         {/* شريط الأشهر */}
-        <View style={styles.topBar}>
+        <View style={styles.topBarRow}>
           <FlatList
             data={MONTHS.map((m,i)=>({label:m,index:i}))}
             keyExtractor={(it)=>it.label}
@@ -297,7 +279,6 @@ export default function DrugCalendarScreen() {
 
         {/* الإدخال */}
         <View style={styles.addBox}>
-          {/* ✅ نفس الصف ومتراصة من الأعلى */}
           <View style={styles.rowBetween}>
             <View style={styles.nameBox}>
               <Text style={styles.formLabelBlue}>اسم الدواء الذي تأخذه؟</Text>
@@ -369,6 +350,10 @@ export default function DrugCalendarScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* زخارف سفلية */}
+      <View style={styles.bottomCircleBig} />
+      <View style={styles.bottomCircleSmall} />
     </SafeAreaView>
   );
 }
@@ -377,19 +362,72 @@ export default function DrugCalendarScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#fff' },
 
-  // هيدر الرجوع (أعلى الشاشة)
-  backHeader: {
-    paddingHorizontal: scale(12),
-    paddingTop: scale(6),
-    alignItems: 'flex-end',
+  // ===== Modal Styles =====
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.25)',
+    justifyContent: 'flex-end',
+    alignItems: 'stretch',
   },
-  backBtn: { paddingVertical: scale(6), paddingHorizontal: scale(6), borderRadius: scale(12) },
-  backRow: { flexDirection: 'row-reverse', alignItems: 'center' },
-  backText: { fontSize: scale(16), fontWeight: '600', color: '#007AC2' },
+  modalSheet: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    padding: 20,
+    paddingBottom: 32,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.1,
+    shadowOffset: { width: 0, height: -2 },
+    shadowRadius: 8,
+    elevation: 10,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 18,
+    alignSelf: 'stretch',
+    gap: 12,
+  },
+  modalBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalBtnSecondary: {
+    backgroundColor: '#F3F4F6',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    marginRight: 6,
+  },
+  modalBtnSecondaryText: {
+    color: '#374151',
+    fontWeight: '700',
+    fontSize: 15,
+  },
+  modalBtnPrimary: {
+    backgroundColor: '#1D4ED8',
+    marginLeft: 6,
+  },
+  modalBtnPrimaryText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 15,
+  },
 
   pageContent: { paddingHorizontal: 12, paddingBottom: 24, backgroundColor: 'transparent', alignItems: 'center' },
 
-  topBar: { height: 56, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', alignSelf: 'stretch' },
+  topBarRow: { height: 56, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', alignSelf: 'stretch' },
   monthsBar: { paddingVertical: 3, paddingHorizontal: 2, marginBottom: 0, backgroundColor: '#F7F9FC', borderRadius: 12, flexGrow: 1 },
   monthPill: { paddingVertical: 2.5, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1, borderColor: '#E5E7EB', marginHorizontal: 3, minWidth: 42, alignItems: 'center', justifyContent: 'center' },
   monthPillActive: { backgroundColor: '#60a5fa', borderColor: '#3b82f6' },
@@ -427,7 +465,6 @@ const styles = StyleSheet.create({
 
   addBox: { marginTop: 8, alignSelf: 'stretch', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, padding: 10 },
 
-  // ✅ توحيد المحاذاة عشان العنصرين يكونون على نفس الصف ومن الأعلى
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
 
   formLabelBlue: { fontSize: 14, color: '#007AC2', fontWeight: '700', textAlign: 'right', writingDirection: 'rtl', marginBottom: 6 },
@@ -466,40 +503,11 @@ const styles = StyleSheet.create({
   footer: { paddingVertical: 10, alignSelf: 'stretch' },
   footerText: { writingDirection: 'rtl', fontSize: 12, color: '#374151' },
 
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end' },
-  modalSheet: { backgroundColor: '#fff', borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24 },
-  modalTitle: { fontSize: 16, fontWeight: '700', color: '#111827', textAlign: 'center', marginBottom: 8 },
-  modalActions: { marginTop: 8, flexDirection: 'row', justifyContent: 'space-between' },
-  modalBtn: { flex: 1, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  modalBtnSecondary: { marginRight: 8, borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#fff' },
-  modalBtnPrimary: { marginLeft: 8, backgroundColor: '#1D4ED8' },
-  modalBtnSecondaryText: { color: '#111827', fontWeight: '700' },
-  modalBtnPrimaryText: { color: '#fff', fontWeight: '700' },
-
-  /* ╭── الدوائر الزخرفية ──────────────────────────────╮ */
-  topCircleBig: {
-    position: 'absolute',
-    top: -scale(90),
-    left: -scale(140),
-    width: scale(240),
-    height: scale(240),
-    borderRadius: scale(120),
-    backgroundColor: '#007AC2',
-  },
-  topCircleSmall: {
-    position: 'absolute',
-    top: -scale(120),
-    left: scale(20),
-    width: scale(200),
-    height: scale(200),
-    borderRadius: scale(100),
-    backgroundColor: '#007bc287',
-    opacity: 0.9,
-  },
+  /* زخارف سفلية فقط */
   bottomCircleBig: {
     position: 'absolute',
     right: -scale(20),
-    bottom: -scale(150),
+    bottom: -scale(170),
     width: scale(200),
     height: scale(200),
     borderRadius: scale(100),
@@ -509,7 +517,7 @@ const styles = StyleSheet.create({
   bottomCircleSmall: {
     position: 'absolute',
     right: -scale(90),
-    bottom: -scale(90),
+    bottom: -scale(130),
     width: scale(180),
     height: scale(180),
     borderRadius: scale(90),

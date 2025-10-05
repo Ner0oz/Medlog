@@ -17,23 +17,30 @@ namespace Medlog.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration config)
-    {
-        services.AddDbContext<MedlogDbContext>(opt =>
-            opt.UseNpgsql(config.GetConnectionString("Default"))
-               .UseSnakeCaseNamingConvention());
+public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration config)
+{
+// was: services.AddSingleton<RlsConnectionInterceptor>();
+services.AddScoped<RlsConnectionInterceptor>(); // <- Scoped or Transient
 
-        // Repositories & services
-        services.AddScoped<IInteractionService, InteractionService>();
-        services.AddScoped<IUserRepository, UserRepository>();
-        services.AddScoped<IUserProfileRepository, UserProfileRepository>();
-        services.AddScoped<IUnitOfWork, EfUnitOfWork>();
+services.AddDbContext<MedlogDbContext>((sp, opt) =>
+{
+    opt.UseNpgsql(config.GetConnectionString("Default"))
+       .UseSnakeCaseNamingConvention();
 
-        // Stateless singletons
-        services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
-        services.AddSingleton<ITokenService, TokenService>();
+    // DI-aware resolution — safe for scoped interceptor
+    opt.AddInterceptors(sp.GetRequiredService<RlsConnectionInterceptor>());
+});
 
-        // Do NOT register MediatR handlers here; Api registers MediatR for Application assembly.
-        return services;
-    }
+
+
+    services.AddScoped<IInteractionService, InteractionService>();
+    services.AddScoped<IUserRepository, UserRepository>();
+    services.AddScoped<IUserProfileRepository, UserProfileRepository>();
+    services.AddScoped<IUnitOfWork, EfUnitOfWork>();
+
+    services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
+    services.AddSingleton<ITokenService, TokenService>();
+    return services;
+}
+
 }
