@@ -96,7 +96,7 @@ export default function VitalsScreen() {
               <View style={styles.moreRow}>
                 <Ionicons name="chevron-back" size={20} color="#111827" />
                 <Text style={styles.moreText}>المزيد</Text>
-              </View>
+              </View> 
               <View style={[styles.badge, glucoseStatus.style]}>
                 <Text style={styles.badgeText}>{glucoseStatus.label}</Text>
               </View>
