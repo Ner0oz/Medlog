@@ -16,7 +16,7 @@ export default function ServicesScreen() {
   const displayName = useMemo(() => {
     const first = user?.firstName;
     if (first) return [first];
-    return 'ضيف';
+    return 'Guest';
   }, [user]);
 
   const items = [
@@ -77,7 +77,7 @@ function TopBar({ name = 'ضيف', onSupportPress }) {
       </TouchableOpacity>
       <View style={styles.greetingWrap}>
         <Text style={styles.greeting}>
-          مرحباً {name} <Text>👋</Text>
+          Hello {name} <Text>👋</Text>
         </Text>
       </View>
       <Image source={require('../assets/images/avatar.png')} style={styles.avatar} />

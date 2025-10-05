@@ -1,10 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, Dimensions, ScrollView,
-  TouchableOpacity, Image, Switch, I18nManager
+  TouchableOpacity, Image, Switch, I18nManager, Alert, Vibration
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+
+// 👇 عدّل هذا المسار حسب بنية مشروعك
+import { useUser } from '../contexts/UserContext';
 
 const { width } = Dimensions.get('window');
 const BASE = 375;
@@ -13,8 +17,68 @@ const scale = (n: number) => (width / BASE) * n;
 export default function AccountScreen() {
   const [remindersOn, setRemindersOn] = useState(true);
   const [soundOn, setSoundOn] = useState(true);
-  const [shareConsent, setShareConsent] = useState(false);
-  const [biometric, setBiometric] = useState(false);
+  const [lang, setLang] = useState<'ar' | 'en'>(I18nManager.isRTL ? 'ar' : 'en');
+
+  // 👇 جلب بيانات المستخدم من الـ Context
+  const { user, loading } = useUser();
+  const displayName =
+    loading ? '...' :
+    (user && ([user.firstName, user.lastName].filter(Boolean).join(' ') || user.email)) || 'Guest';
+
+
+  // === Toggles handlers ===
+  const handleToggleReminders = async (v: boolean) => {
+    setRemindersOn(v);
+    if (v) {
+      Alert.alert('تم التفعيل', 'سيتم تفعيل تذكيرات الأدوية.');
+      // مثال طلب صلاحية وجدولة إشعار تجريبي:
+      try {
+        const { status } = await Notifications.requestPermissionsAsync();
+        if (status !== 'granted') {
+          Alert.alert('لم يتم منح الإذن', 'فعّل أذونات الإشعارات من إعدادات النظام.');
+          return;
+        }
+        // إشعار تجريبي بعد 5 ثواني
+        // await Notifications.scheduleNotificationAsync({
+        //   content: { title: '🔔 تذكير', body: 'مثال تذكير دواء (تجريبي).' },
+        //   trigger: { seconds: 5 },
+        // });
+      } catch (e) {
+        console.warn('Notifications error', e);
+      }
+    } else {
+      Alert.alert('تم الإيقاف', 'تم إيقاف تذكيرات الأدوية.');
+      // يمكنك هنا إلغاء أي إشعارات مجدولة خاصة بالأدوية
+      try {
+        await Notifications.cancelAllScheduledNotificationsAsync();
+      } catch {}
+    }
+  };
+
+  const handleToggleSound = (v: boolean) => {
+    setSoundOn(v);
+    if (v) Vibration.vibrate(60);
+  };
+
+  // === Language switcher ===
+  const handleChangeLanguage = (next: 'ar' | 'en') => {
+    if (next === lang) return;
+    setLang(next);
+
+    const wantRTL = next === 'ar';
+    if (I18nManager.isRTL !== wantRTL) {
+      try {
+        I18nManager.allowRTL(wantRTL);
+        I18nManager.forceRTL(wantRTL);
+      } catch {}
+      Alert.alert(
+        next === 'ar' ? 'تغيير اللغة' : 'Language Change',
+        next === 'ar'
+          ? 'يحتاج التطبيق لإعادة التشغيل لتطبيق الاتجاه العربي (RTL). أعد تشغيل التطبيق.'
+          : 'The app needs to restart to apply LTR. Please restart the app.'
+      );
+    }
+  };
 
   return (
     <View style={styles.screen}>
@@ -32,57 +96,48 @@ export default function AccountScreen() {
         <View style={styles.profileRow}>
           <Image source={require('../assets/images/avatar.png')} style={styles.avatar} />
           <View style={{ flex: 1, alignItems: 'flex-end' }}>
-            <Text style={styles.name}>حسن بن يوسف</Text>
-            <Text style={styles.meta}>+966 5x xxx xxxx • user@email.com</Text>
+            <Text style={styles.name}>{loading ? '...' : displayName}</Text>
           </View>
-          <TouchableOpacity onPress={() => router.push('./edit-profile')} style={styles.editPill}>
-            <Ionicons name="create-outline" size={16} color="#fff" />
-            <Text style={styles.editPillText}>تعديل</Text>
-          </TouchableOpacity>
+          {/* ✅ زر التعديل محذوف حسب طلبك */}
         </View>
       </View>
 
       <ScrollView contentContainerStyle={{ padding: scale(16), paddingBottom: scale(40) }} showsVerticalScrollIndicator={false}>
-        {/* الملف الصحي */}
-        <Section title="الملف الصحي" icon={<MaterialCommunityIcons name="medical-bag" size={18} color="#007AC2" />}>
-          <Row label="فصيلة الدم" value="O+" />
-          <Row label="الحساسيات" value="بنسلين، فول سوداني" />
-          <Row label="الأمراض المزمنة" value="—" />
-          <Row label="جهة اتصال للطوارئ" value="حسن الغامدي • 059xxxxxxx" last />
-          <PrimaryButton label="تعديل الملف الصحي" onPress={() => router.push('./health-profile')} />
+
+        {/* التابعون (عنوان فوق + الرقم تحته = 2) */}
+        <Section title="التابعون" icon={<Ionicons name="people-outline" size={18} color="#007AC2" />}>
+          <View style={styles.statBox}>
+            <Text style={styles.statLabel}>عدد التابعين</Text>
+            <Text style={styles.statValue}>2</Text>
+            <Text style={styles.statHint}>آخر تحديث: قبل يومين</Text>
+          </View>
         </Section>
 
         {/* التذكيرات والتنبيهات */}
         <Section title="التذكيرات والتنبيهات" icon={<Ionicons name="notifications-outline" size={18} color="#007AC2" />}>
-          <ToggleRow label="تشغيل التذكيرات" value={remindersOn} onValueChange={setRemindersOn} />
-          <ToggleRow label="الصوت والاهتزاز" value={soundOn} onValueChange={setSoundOn} last />
-          <SmallNote text="يمكنك تخصيص أوقات التذكير الافتراضية من إعدادات الأدوية." />
-        </Section>
-
-        {/* التابعون */}
-        <Section title="التابعون" icon={<Ionicons name="people-outline" size={18} color="#007AC2" />}>
-          <Row label="عدد التابعين" value="2" />
-          <Row label="آخر تحديث" value="قبل يومين" last />
-          <PrimaryButton label="إدارة التابعين" onPress={() => router.push('./dependents')} />
+          <ToggleRow label="تشغيل التذكيرات" value={remindersOn} onValueChange={handleToggleReminders} />
+          <ToggleRow label="الصوت والاهتزاز" value={soundOn} onValueChange={handleToggleSound} last />
+          <SmallNote text="تم ربط التبديلات بإشعارات النظام (طلب إذن + مثال جدولة/إلغاء)." />
         </Section>
 
         {/* الخصوصية والبيانات */}
         <Section title="الخصوصية والبيانات" icon={<Ionicons name="shield-checkmark-outline" size={18} color="#007AC2" />}>
-          <ToggleRow label="موافقة مشاركة البيانات مع مزوّدي الرعاية" value={shareConsent} onValueChange={setShareConsent} />
-          <LinkRow label="تصدير السجل الطبي (PDF/CSV)" onPress={() => { /* TODO */ }} />
-          <LinkRow label="حذف جميع بياناتي" danger onPress={() => { /* TODO: تأكيد قبل الحذف */ }} last />
+          <LinkRow label="تصدير السجل الطبي (PDF/CSV)" onPress={() => { /* TODO */ }} last />
         </Section>
 
         {/* إعدادات التطبيق */}
         <Section title="إعدادات التطبيق" icon={<Ionicons name="settings-outline" size={18} color="#007AC2" />}>
-          <LinkRow label="اللغة" value="العربية" onPress={() => router.push('./language')} />
-          <LinkRow label="المظهر" value="افتراضي" onPress={() => router.push('./theme')} />
-          <ToggleRow label="تسجيل الدخول بالقياسات الحيوية" value={biometric} onValueChange={setBiometric} last />
+          <View style={styles.langRow}>
+            <Text style={styles.rowLabel}>اللغة</Text>
+            <View style={styles.langOptions}>
+              <LangChip label="العربية" selected={lang === 'ar'} onPress={() => handleChangeLanguage('ar')} />
+              <LangChip label="English" selected={lang === 'en'} onPress={() => handleChangeLanguage('en')} />
+            </View>
+          </View>
         </Section>
 
         {/* الدعم والمساعدة */}
         <Section title="الدعم والمساعدة" icon={<Ionicons name="help-circle-outline" size={18} color="#007AC2" />}>
-          <LinkRow label="الأسئلة الشائعة" onPress={() => router.push('./faq')} />
           <LinkRow label="تواصل معنا" onPress={() => router.push('./support')} />
           <Row label="إصدار التطبيق" value="v1.0.0" last />
         </Section>
@@ -149,18 +204,19 @@ function SmallNote({ text }:{ text: string }) {
   return <Text style={styles.note}>{text}</Text>;
 }
 
-// Simple PrimaryButton component
-function PrimaryButton({ label, onPress }: { label: string; onPress: () => void }) {
+function LangChip({ label, selected, onPress }:{
+  label: string; selected?: boolean; onPress: ()=>void;
+}) {
   return (
-    <TouchableOpacity onPress={onPress} style={{
-      backgroundColor: '#007AC2',
-      borderRadius: 8,
-      paddingVertical: 10,
-      alignItems: 'center',
-      marginTop: 10,
-      marginBottom: 4,
-    }}>
-      <Text style={{ color: '#fff', fontWeight: '700', fontSize: 15 }}>{label}</Text>
+    <TouchableOpacity
+      onPress={onPress}
+      style={[
+        styles.langChip,
+        selected && styles.langChipSelected
+      ]}
+      activeOpacity={0.9}
+    >
+      <Text style={[styles.langChipText, selected && styles.langChipTextSelected]}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -198,13 +254,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', marginBottom: scale(16),
   },
   avatar: { width: 54, height: 54, borderRadius: 27, borderWidth: 2, borderColor: '#fff', marginRight: scale(12) },
-  name: { fontSize: 18, fontWeight: '700', color: '#111827', textAlign: 'right' },
-  meta: { fontSize: 12, color: '#6C737F', textAlign: 'right', marginTop: 2 },
-  editPill: {
-    flexDirection: 'row', backgroundColor: '#007AC2', paddingHorizontal: 10, paddingVertical: 6,
-    borderRadius: 999, alignItems: 'center', gap: 6, marginLeft: scale(12),
-  },
-  editPillText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  name: { fontSize: 25, fontWeight: '700', color: '#111827', textAlign: 'right', marginRight: 10},
 
   cardShadowOuter: {
     width: CARD_W, borderRadius: 16, backgroundColor: '#FFFFFF',
@@ -228,4 +278,21 @@ const styles = StyleSheet.create({
   rowDivider: { height: 1, backgroundColor: '#E5E7EB', marginTop: scale(12) },
 
   note: { fontSize: 12, color: '#6C737F', textAlign: 'right', marginTop: scale(4) },
+
+  // Lang picker
+  langRow: { marginBottom: scale(12) },
+  langOptions: { flexDirection: 'row', gap: 8, justifyContent: 'flex-end', marginTop: 8 },
+  langChip: {
+    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: '#D1D5DB',
+    backgroundColor: '#FFF',
+  },
+  langChipSelected: { backgroundColor: '#007AC2' },
+  langChipText: { fontSize: 13, color: '#111827' },
+  langChipTextSelected: { color: '#FFF', fontWeight: '700' },
+
+  // Dependents stat
+  statBox: { alignItems: 'center', paddingVertical: 8 },
+  statLabel: { fontSize: 13, color: '#6C737F', marginBottom: 6 },
+  statValue: { fontSize: 28, fontWeight: '800', color: '#111827', marginBottom: 4 },
+  statHint: { fontSize: 12, color: '#6C737F' },
 });
