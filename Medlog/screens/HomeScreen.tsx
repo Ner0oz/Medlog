@@ -123,10 +123,7 @@ export default function HomeScreen() {
 
   const displayName = useMemo(() => {
     const first = user?.firstName;
-    const last = user?.lastName;
-    const email = user?.email;
-    if (first || last) return [first, last].filter(Boolean).join(" ");
-    if (email) return String(email).split("@")[0];
+    if (first) return [first];
     return lang === "ar" ? "ضيف" : "Guest";
   }, [user, lang]);
 
