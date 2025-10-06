@@ -1,3 +1,4 @@
+// src/Medlog.Infrastructure/Schedules/ScheduleService.cs
 using System.Globalization;
 using System.Text.Json;
 using Medlog.Domain.Entities;
@@ -15,9 +16,7 @@ public sealed class ScheduleService
     // SCHEDULES
     // =========================================================
 
-    /// <summary>
-    /// إنشاء Schedule (ruleJson نص JSON خام).
-    /// </summary>
+    /// <summary>إنشاء Schedule (ruleJson نص JSON خام).</summary>
     public async Task<Guid> CreateAsync(
         Guid subjectId,
         DateOnly startDate,
@@ -45,17 +44,15 @@ public sealed class ScheduleService
     }
 
     public async Task<IReadOnlyList<Schedule>> GetAllAsync(CancellationToken ct)
-        => await _db.Schedules
-            .AsNoTracking()
+        => await _db.Schedules.AsNoTracking()
             .OrderByDescending(s => s.CreatedAt)
             .ToListAsync(ct);
 
     public async Task<Schedule?> GetByIdAsync(Guid scheduleId, CancellationToken ct)
-        => await _db.Schedules
-            .AsNoTracking()
+        => await _db.Schedules.AsNoTracking()
             .FirstOrDefaultAsync(s => s.Id == scheduleId, ct);
 
-    // أسماء متوافقة مع الكنترولر القديم
+    // أسماء متوافقة مع الكنترولر
     public Task<Guid> CreateScheduleAsync(
         Guid subjectId, DateOnly startDate, DateOnly? endDate,
         string timezone, string ruleJson, CancellationToken ct)
@@ -64,13 +61,22 @@ public sealed class ScheduleService
     public Task<IReadOnlyList<Schedule>> GetSchedulesAsync(CancellationToken ct)
         => GetAllAsync(ct);
 
+    /// <summary>
+    /// يرجّع Id الجدول الأساسي الحالي (Active=true & EndDate IS NULL) إن وجد وإلا يرجّع null.
+    /// </summary>
+    public async Task<Guid?> GetPrimaryScheduleIdIfExists(Guid subjectId, CancellationToken ct)
+    {
+        return await _db.Schedules
+        .Where(s => s.SubjectId == subjectId && s.Active && s.EndDate == null)
+        .Select(s => (Guid?)s.Id)
+        .FirstOrDefaultAsync(ct);
+    }
+
     // =========================================================
     // SCHEDULE ITEMS
     // =========================================================
 
-    /// <summary>
-    /// إنشاء/تحديث عنصر جدول لدواء داخل Schedule موجود.
-    /// </summary>
+    /// <summary>إنشاء/تحديث عنصر جدول لدواء داخل Schedule موجود.</summary>
     public async Task<Guid> CreateScheduleItemAsync(
         Guid scheduleId,
         Guid medicationId,
@@ -122,8 +128,7 @@ public sealed class ScheduleService
         var fromTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         var toTs   = new DateTimeOffset(to.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
 
-        return await _db.Doses
-            .AsNoTracking()
+        return await _db.Doses.AsNoTracking()
             .Where(d => d.SubjectId == subjectId &&
                         d.PlannedAt >= fromTs &&
                         d.PlannedAt <= toTs)
@@ -278,10 +283,7 @@ public sealed class ScheduleService
         return med;
     }
 
-    /// <summary>
-    /// *** هذه الدالة هي اللي كان يعطيك عليها الخطأ — موجودة هنا ***
-    /// تنشئ أو تحدّث ScheduleItem لدواء داخل الجدول.
-    /// </summary>
+    /// <summary>تنشئ أو تحدّث ScheduleItem لدواء داخل الجدول.</summary>
     private async Task<ScheduleItem> CreateOrUpdateScheduleItemAsync(
         Guid scheduleId,
         Guid medicationId,
@@ -362,7 +364,7 @@ public sealed class ScheduleService
                 var local = current.ToDateTime(time);
                 var plannedUtc = TimeZoneInfo.ConvertTimeToUtc(local, tz);
 
-                // تجنّب التكرار:
+                // تجنّب التكرار
                 var exists = await _db.Doses.AnyAsync(d =>
                     d.SubjectId == subjectId &&
                     d.ScheduleItemId == scheduleItemId &&

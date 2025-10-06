@@ -15,28 +15,26 @@ public sealed class ScheduleItemConfig : IEntityTypeConfiguration<ScheduleItem>
         e.Property(x => x.ScheduleId)   .HasColumnName("schedule_id").IsRequired();
         e.Property(x => x.MedicationId) .HasColumnName("medication_id").IsRequired();
 
-        // rule_json كـ jsonb + {} افتراضي + Required
         e.Property(x => x.RuleJson)
-            .HasColumnName("rule_json")
-            .HasColumnType("jsonb")
-            .HasDefaultValueSql("'{}'::jsonb")
-            .IsRequired();
+         .HasColumnName("rule_json")
+         .HasColumnType("jsonb");
 
-        e.Property(x => x.StartDate)    .HasColumnName("start_date");
-        e.Property(x => x.EndDate)      .HasColumnName("end_date");
-        e.Property(x => x.CreatedAt)    .HasColumnName("created_at");
-        e.Property(x => x.UpdatedAt)    .HasColumnName("updated_at");
+        e.Property(x => x.StartDate) .HasColumnName("start_date");
+        e.Property(x => x.EndDate)   .HasColumnName("end_date");
+        e.Property(x => x.CreatedAt) .HasColumnName("created_at");
+        e.Property(x => x.UpdatedAt) .HasColumnName("updated_at");
 
-        // ScheduleItem -> Schedule
+        // الـ dependent هو ScheduleItem (يمتلك الـFK)
         e.HasOne<Schedule>()
          .WithMany()
          .HasForeignKey(x => x.ScheduleId)
          .OnDelete(DeleteBehavior.Cascade);
 
-        // ScheduleItem -> Medication
         e.HasOne<Medication>()
          .WithMany()
          .HasForeignKey(x => x.MedicationId)
          .OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+

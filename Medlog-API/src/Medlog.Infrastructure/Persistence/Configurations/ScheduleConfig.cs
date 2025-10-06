@@ -13,30 +13,36 @@ public sealed class ScheduleConfig : IEntityTypeConfiguration<Schedule>
 
         e.Property(x => x.Id)        .HasColumnName("id");
         e.Property(x => x.SubjectId) .HasColumnName("subject_id");
+
         e.Property(x => x.StartDate) .HasColumnName("start_date");
         e.Property(x => x.EndDate)   .HasColumnName("end_date");
-        e.Property(x => x.Timezone)  .HasColumnName("timezone").IsRequired();
+
+        // timezone اختياري
+        e.Property(x => x.Timezone)  .HasColumnName("timezone").IsRequired(false);
+
         e.Property(x => x.Active)    .HasColumnName("active").IsRequired();
 
-        // rule_json كـ jsonb + قيمة افتراضية {} + Required
+        // rule_json كـ jsonb
         e.Property(x => x.RuleJson)
-            .HasColumnName("rule_json")
-            .HasColumnType("jsonb")
-            .HasDefaultValueSql("'{}'::jsonb")
-            .IsRequired();
+         .HasColumnName("rule_json")
+         .HasColumnType("jsonb");
 
         e.Property(x => x.CreatedAt) .HasColumnName("created_at");
         e.Property(x => x.UpdatedAt) .HasColumnName("updated_at");
 
-        // Schedule -> ScheduleItems (بدون Navigation)
+        // العلاقة: Schedule (principal) -> ScheduleItem (dependent).
+        // الـ FK فعلياً في جدول schedule_items، لذلك لا نعرّف أي FK هنا.
         e.HasMany<ScheduleItem>()
-         .WithOne()
+         .WithOne(si => si.Schedule)                 // ← كان WithOne() بدون تحديد
          .HasForeignKey(si => si.ScheduleId)
          .OnDelete(DeleteBehavior.Cascade);
-
-        // جدول أساسي واحد لكل subject: Active=true & end_date IS NULL
+        // جدول أساسي واحد مفتوح لكل subject
         e.HasIndex(s => new { s.SubjectId, s.Active })
          .HasFilter("\"end_date\" IS NULL")
          .IsUnique();
+
+        // احترازي: تجاهل أي خاصية ظل/قديمة اسمها ScheduleId في الكلاس (إن وجدت).
+        e.Ignore("ScheduleId");
+        e.Ignore("MedicationId");
     }
 }
