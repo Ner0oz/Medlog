@@ -1,304 +1,251 @@
 import React, { useMemo, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  Modal,
-  FlatList,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
-  Image, // (احتياط للمستقبل إن حبيت تضيف صورة)
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
-import { scale } from "react-native-size-matters";
-import { useDependents } from "../stores/dependents";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useDependents } from "../contexts/DependentsContext";
+import TopBar from "../components/TopBar"; // ✅ استدعاء التوب بار الموحد
 
-const RELATIONS = [
-  "ابن", "ابنة", "زوج", "زوجة", "أب", "أم", "أخ", "أخت", "جد", "جدة", "قريب آخر",
-];
+const colors = { bg: "#F3F4F6", text: "#0F2644", primary: "#007AC2", border: "#E6EDF5" };
+const radius = { xl: 16 };
+const INPUT_HEIGHT = 52;
+
+const RELATIONS = ["جد", "جدة", "أب", "أم", "ابن", "ابنة", "أخ", "أخت", "أخرى"] as const;
+const EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
 export default function AddDependentScreen() {
   const router = useRouter();
-
-  // ✅ خُذ اللي تحتاجه مباشرة من الستور
-  const { dependents, max, add } = useDependents();
-
-  const canAddMore = (dependents?.length ?? 0) < (max ?? Infinity);
+  const { list, setList } = useDependents();
 
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState(""); // (حسب تصميمك الحالي)
-  const [relation, setRelation] = useState<string>("");
-  const [openPicker, setOpenPicker] = useState(false);
+  const [patientCode, setPatientCode] = useState("");
+  const [relation, setRelation] = useState<"" | (typeof RELATIONS)[number]>("");
+  const [customRelation, setCustomRelation] = useState("");
+  const [open, setOpen] = useState(false);
+  const [emailErr, setEmailErr] = useState<string | null>(null);
 
-  const btnDisabled = useMemo(
-    () => !email.trim() || !password.trim() || !relation.trim() || !canAddMore,
-    [email, password, relation, canAddMore]
-  );
+  const normalizedEmail = useMemo(() => email.trim().toLowerCase(), [email]);
+  const validateEmail = (raw: string) =>
+    !EMAIL_REGEX.test(raw.trim()) ? "الرجاء إدخال عنوان بريد إلكتروني صحيح." : null;
 
-  const onSubmit = () => {
-    if (btnDisabled) return;
+  const onAdd = () => {
+    const e = validateEmail(email);
+    if (e) return setEmailErr(e);
+    if (!patientCode.trim()) return Alert.alert("تنبيه", "الرجاء إدخال الرمز الخاص بالمريض.");
+    if (!relation) return Alert.alert("تنبيه", "الرجاء اختيار صلة القرابة.");
 
-    // ✅ لازم id
-    const id =
-      Date.now().toString() + "_" + Math.random().toString(36).slice(2, 7);
+    const finalRelation = relation === "أخرى" ? (customRelation.trim() || "أخرى") : relation;
+    const name = normalizedEmail.split("@")[0] || "تابع جديد";
+    const nextPriority = (list.length ? Math.max(...list.map(d => d.priority ?? 0)) : 0) + 1;
 
-    // ✅ استدعِ دالة الإضافة الصحيحة من الستور
-    add({
-      id,
-      email: email.trim(),
-      name: email.trim(),
-      relation: relation.trim(),
-      // avatar: "https://...", // تقدر تضيفه لاحقاً
-    });
-
+    setList([
+      ...list,
+      { id: String(Date.now()), name, relation: finalRelation, priority: nextPriority },
+    ]);
+    Alert.alert("تم", "تمت إضافة التابع بنجاح.");
     router.back();
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={["top"]}>
-      <View style={styles.container}>
-        {/* الخلفية (دوائر) */}
-        <View style={styles.topCircleBig} />
-        <View style={styles.topCircleSmall} />
-        <View style={styles.bottomCircleBig} />
-        <View style={styles.bottomCircleSmall} />
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      {/* ✅ TopBar لاصق بالأعلى بدون SafeArea */}
+      <TopBar title="إضافة تابع" onBack={() => router.back()} />
 
-        {/* الهيدر */}
-        <View style={styles.header}>
-          <TouchableOpacity style={styles.backRow} onPress={() => router.back()}>
-            <Ionicons name="chevron-back" size={18} color="#0A66C2" />
-            <Text style={styles.backText}>الرجوع</Text>
-          </TouchableOpacity>
-        </View>
+      <KeyboardAvoidingView
+        behavior={Platform.select({ ios: "padding", android: undefined })}
+        style={{ flex: 1 }}
+      >
+        <View style={{ padding: 20, gap: 12, flex: 1 }}>
+          <Text
+            style={{
+              textAlign: "center",
+              fontSize: 22,
+              fontWeight: "800",
+              color: colors.text,
+              marginVertical: 18,
+            }}
+          >
+            التسجيل كمراقب عائلي
+          </Text>
 
-        {/* العنوان */}
-        <Text style={styles.title}>التسجيل كمرافقٍ عائلي</Text>
-
-        {/* النموذج */}
-        <View style={styles.form}>
           <TextInput
-            style={styles.input}
-            placeholder="ادخل الإيميل الخاص بالمريض"
-            placeholderTextColor="#9AA4AE"
-            textAlign="right"
+            placeholder="ادخل الايميل الخاص بالمريض"
+            placeholderTextColor="#B0B8C3"
+            style={[s.input, s.inputSized, emailErr && s.inputErr]}
             autoCapitalize="none"
             keyboardType="email-address"
-            value={email}
-            onChangeText={setEmail}
-          />
-
-          <TextInput
-            style={styles.input}
-            placeholder="ادخل الرمز السري الخاص بالمريض"
-            placeholderTextColor="#9AA4AE"
+            textContentType="emailAddress"
             textAlign="right"
-            secureTextEntry
-            value={password}
-            onChangeText={setPassword}
+            value={email}
+            onChangeText={(t) => {
+              setEmail(t);
+              if (emailErr) setEmailErr(null);
+            }}
           />
-
-          {/* صلة القرابة */}
-          <TouchableOpacity
-            activeOpacity={0.85}
-            style={styles.dropdown}
-            onPress={() => setOpenPicker(true)}
-          >
-            <Ionicons name="chevron-down" size={18} color="#6C737F" />
+          {!!emailErr && (
             <Text
-              numberOfLines={1}
-              style={[styles.dropText, !relation && { color: "#9AA4AE" }]}
+              style={{
+                color: "#EF4444",
+                textAlign: "right",
+                marginTop: 6,
+                marginBottom: 4,
+              }}
             >
-              {relation || "ادخل الصلة بالمريض"}
-            </Text>
-          </TouchableOpacity>
-
-          {/* زر الإضافة */}
-          <TouchableOpacity
-            activeOpacity={0.9}
-            onPress={onSubmit}
-            disabled={btnDisabled}
-            style={[styles.btnWrapper, btnDisabled && { opacity: 0.6 }]}
-          >
-            <LinearGradient
-              colors={["#0E74D3", "#1DA1F2"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.btn}
-            >
-              <Text style={styles.btnText}>إضافة التابع</Text>
-            </LinearGradient>
-          </TouchableOpacity>
-
-          {!canAddMore && (
-            <Text style={styles.limitNote}>
-              وصلت للحد الأقصى ({max}) من التابعين
+              {emailErr}
             </Text>
           )}
-        </View>
 
-        {/* الـ Picker (Modal) */}
-        <Modal transparent visible={openPicker} animationType="fade">
+          <TextInput
+            placeholder="ادخل الرمز الخاص بالمريض"
+            placeholderTextColor="#B0B8C3"
+            style={[s.input, s.inputSized]}
+            textAlign="right"
+            value={patientCode}
+            onChangeText={setPatientCode}
+            maxLength={32}
+          />
+
           <Pressable
-            style={styles.modalBackdrop}
-            onPress={() => setOpenPicker(false)}
+            onPress={() => setOpen((v) => !v)}
+            style={[s.input, s.inputSized, { paddingVertical: 0 }]}
+            accessibilityRole="button"
           >
-            <View />
+            <View
+              style={{
+                height: "100%",
+                flexDirection: "row-reverse",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <Text
+                numberOfLines={1}
+                style={{
+                  flex: 1,
+                  textAlign: "right",
+                  fontSize: 16,
+                  lineHeight: 20,
+                  color: relation ? colors.text : "#B0B8C3",
+                }}
+              >
+                {relation
+                  ? relation === "أخرى" && !customRelation
+                    ? "أخرى"
+                    : relation
+                  : "ادخل الصلة بالمريض"}
+              </Text>
+              <Ionicons
+                name={open ? "chevron-up" : "chevron-down"}
+                size={18}
+                color="#B0B8C3"
+              />
+            </View>
           </Pressable>
 
-          <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>اختر صلة القرابة</Text>
-            <FlatList
-              data={RELATIONS}
-              keyExtractor={(item) => item}
-              ItemSeparatorComponent={() => <View style={styles.sep} />}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={styles.option}
+          {open && (
+            <View style={s.dropdown}>
+              {RELATIONS.map((r) => (
+                <Pressable
+                  key={r}
                   onPress={() => {
-                    setRelation(item);
-                    setOpenPicker(false);
+                    setRelation(r);
+                    setOpen(false);
+                    if (r !== "أخرى") setCustomRelation("");
                   }}
+                  style={[
+                    s.dropdownItem,
+                    r === relation && s.dropdownItemActive,
+                  ]}
                 >
-                  <Text style={styles.optionText}>{item}</Text>
-                </TouchableOpacity>
-              )}
-              contentContainerStyle={{ paddingBottom: scale(8) }}
+                  <Text
+                    style={[
+                      s.dropdownItemText,
+                      r === relation && s.dropdownItemTextActive,
+                    ]}
+                  >
+                    {r}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+
+          {relation === "أخرى" && (
+            <TextInput
+              placeholder="اكتب صلة القرابة"
+              placeholderTextColor="#B0B8C3"
+              style={[s.input, s.inputSized, { marginTop: 10 }]}
+              textAlign="right"
+              value={customRelation}
+              onChangeText={setCustomRelation}
+              maxLength={30}
             />
-          </View>
-        </Modal>
-      </View>
-    </SafeAreaView>
+          )}
+
+          <Pressable onPress={onAdd} style={s.btnSolid}>
+            <Text style={s.btnText}>إضافة التابع</Text>
+          </Pressable>
+
+          <Text
+            style={{
+              color: "rgba(15,38,68,0.65)",
+              marginTop: 10,
+              textAlign: "right",
+              fontSize: 12,
+            }}
+          >
+            عند اختيار "أخرى" يمكنك كتابة صلة القرابة يدويًا في الحقل أسفل
+            القائمة.
+          </Text>
+        </View>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#F3F4F6" },
-  container: { flex: 1, alignItems: "stretch" },
-
-  // الخلفية — الدوائر
-  topCircleBig: {
-    position: "absolute",
-    top: -scale(90),
-    left: -scale(140),
-    width: scale(240),
-    height: scale(240),
-    borderRadius: scale(120),
-    backgroundColor: "#007AC2",
+const s = StyleSheet.create({
+  input: {
+    backgroundColor: "#FFF",
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.xl,
+    paddingHorizontal: 16,
   },
-  topCircleSmall: {
-    position: "absolute",
-    top: -scale(120),
-    left: scale(20),
-    width: scale(200),
-    height: scale(200),
-    borderRadius: scale(100),
-    backgroundColor: "#007bc287",
-    opacity: 0.9,
+  inputSized: { height: INPUT_HEIGHT, paddingVertical: 14, justifyContent: "center" },
+  inputErr: { borderColor: "#EF4444" },
+  dropdown: {
+    marginTop: 6,
+    backgroundColor: "#fff",
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: "hidden",
   },
-  bottomCircleBig: {
-    position: "absolute",
-    right: -scale(20),
-    bottom: -scale(60),
-    width: scale(200),
-    height: scale(200),
-    borderRadius: scale(100),
-    backgroundColor: "#007bc287",
-    opacity: 0.9,
-  },
-  bottomCircleSmall: {
-    position: "absolute",
-    right: -scale(90),
-    bottom: -scale(10),
-    width: scale(180),
-    height: scale(180),
-    borderRadius: scale(90),
-    backgroundColor: "#007AC2",
-  },
-
-  header: {
-    paddingTop: scale(6),
-    paddingHorizontal: scale(16),
-    paddingBottom: scale(4),
+  dropdownItem: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
     flexDirection: "row-reverse",
     alignItems: "center",
   },
-  backRow: { flexDirection: "row-reverse", alignItems: "center", gap: 4 },
-  backText: { color: "#0A66C2", fontSize: 15, fontWeight: "700" },
-
-  title: {
-    textAlign: "center",
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#111827",
-    marginTop: scale(6),
-    marginBottom: scale(10),
-  },
-
-  form: { paddingHorizontal: scale(16), marginTop: scale(6) },
-
-  input: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    paddingVertical: scale(12),
-    paddingHorizontal: scale(12),
-    borderWidth: 1,
-    borderColor: "#E6EDF2",
-    marginBottom: scale(10),
-  },
-
-  dropdown: {
-    flexDirection: "row",
+  dropdownItemActive: { backgroundColor: "#eaf4ff" },
+  dropdownItemText: { flex: 1, textAlign: "right", color: colors.text, fontSize: 16 },
+  dropdownItemTextActive: { fontWeight: "700", color: colors.primary },
+  btnSolid: {
+    marginTop: 18,
+    backgroundColor: colors.primary,
+    borderRadius: radius.xl,
+    paddingVertical: 16,
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#E6EDF2",
-    paddingHorizontal: scale(10),
-    height: scale(48),
-    marginBottom: scale(20),
   },
-  dropText: { flex: 1, textAlign: "right", fontSize: 14, color: "#111827" },
-
-  btnWrapper: { alignItems: "center" },
-  btn: {
-    width: "80%",
-    borderRadius: 12,
-    paddingVertical: scale(12),
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  btnText: { color: "#fff", fontSize: 16, fontWeight: "700" },
-
-  limitNote: {
-    textAlign: "center",
-    marginTop: scale(8),
-    color: "#6C737F",
-    fontSize: 12,
-  },
-
-  // Modal
-  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.25)" },
-  modalSheet: {
-    position: "absolute",
-    left: 0, right: 0, bottom: 0,
-    backgroundColor: "#fff",
-    borderTopLeftRadius: 16, borderTopRightRadius: 16,
-    paddingTop: scale(12), paddingHorizontal: scale(16),
-    maxHeight: "55%",
-  },
-  modalTitle: {
-    textAlign: "center", fontWeight: "700", color: "#111827",
-    marginBottom: scale(8),
-  },
-  option: { paddingVertical: scale(12), paddingHorizontal: scale(8), alignItems: "flex-end" },
-  optionText: { fontSize: 15, color: "#111827" },
-  sep: { height: 1, backgroundColor: "#EEF2F6" },
+  btnText: { color: "#fff", fontWeight: "800", fontSize: 18 },
 });
