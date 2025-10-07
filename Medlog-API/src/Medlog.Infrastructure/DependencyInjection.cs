@@ -9,6 +9,8 @@ using Medlog.Infrastructure.Security;
 using Medlog.Domain.Abstractions.Services;
 using Medlog.Infrastructure.Interactions;
 using Medlog.Infrastructure.Auth;
+using Medlog.Infrastructure.Health;
+
 // If you're using Npgsql's built-in naming conventions:
 // using Npgsql.EntityFrameworkCore.PostgreSQL.NamingConventions;
 // If you're using EFCore.NamingConventions package, no extra using needed.
@@ -37,8 +39,13 @@ services.AddDbContext<MedlogDbContext>((sp, opt) =>
     services.AddScoped<IUserRepository, UserRepository>();
     services.AddScoped<IUserProfileRepository, UserProfileRepository>();
     services.AddScoped<IUnitOfWork, EfUnitOfWork>();
+    services.AddScoped<ISubjectMetricsRepository, SubjectMetricsRepository>();
+    services.AddScoped<ISubjectMetricsService, SubjectMetricsService>();
+    services.AddScoped<ISubjectAccessService, SubjectAccessService>();
+// + your SubjectAccessService + CurrentUserService
 
-    services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
+
+        services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
     services.AddSingleton<ITokenService, TokenService>();
     return services;
 }

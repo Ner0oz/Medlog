@@ -6,6 +6,8 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as Notifications from 'expo-notifications';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFocusEffect } from '@react-navigation/native';
 
 // 👇 عدّل هذا المسار حسب بنية مشروعك
 import { useUser } from '../contexts/UserContext';
@@ -14,44 +16,59 @@ const { width } = Dimensions.get('window');
 const BASE = 375;
 const scale = (n: number) => (width / BASE) * n;
 
+const STORAGE_KEY = 'account_health_basics'; // {heightCm, weightKg, bloodType}
+
+type Basics = { heightCm?: number; weightKg?: number; bloodType?: string };
+
 export default function AccountScreen() {
   const [remindersOn, setRemindersOn] = useState(true);
   const [soundOn, setSoundOn] = useState(true);
   const [lang, setLang] = useState<'ar' | 'en'>(I18nManager.isRTL ? 'ar' : 'en');
 
-  // 👇 جلب بيانات المستخدم من الـ Context
+  // 👇 user context
   const { user, loading } = useUser();
   const displayName =
     loading ? '...' :
     (user && ([user.firstName, user.lastName].filter(Boolean).join(' ') || user.email)) || 'Guest';
 
+  // 👇 basics (read-only in this screen)
+  const [basics, setBasics] = useState<Basics | null>(null);
+
+  const loadBasics = async () => {
+    try {
+      const raw = await AsyncStorage.getItem(STORAGE_KEY);
+      if (raw) setBasics(JSON.parse(raw));
+      else setBasics(null);
+    } catch {
+      setBasics(null);
+    }
+  };
+
+  useEffect(() => { loadBasics(); }, []);
+  useFocusEffect(React.useCallback(() => { loadBasics(); }, []));
+
+  const heightText = basics?.heightCm ? `${basics.heightCm} سم` : '—';
+  const weightText = basics?.weightKg ? `${basics.weightKg} كجم` : '—';
+  const bloodText  = basics?.bloodType || '—';
 
   // === Toggles handlers ===
   const handleToggleReminders = async (v: boolean) => {
     setRemindersOn(v);
     if (v) {
       Alert.alert('تم التفعيل', 'سيتم تفعيل تذكيرات الأدوية.');
-      // مثال طلب صلاحية وجدولة إشعار تجريبي:
       try {
         const { status } = await Notifications.requestPermissionsAsync();
         if (status !== 'granted') {
           Alert.alert('لم يتم منح الإذن', 'فعّل أذونات الإشعارات من إعدادات النظام.');
           return;
         }
-        // إشعار تجريبي بعد 5 ثواني
-        // await Notifications.scheduleNotificationAsync({
-        //   content: { title: '🔔 تذكير', body: 'مثال تذكير دواء (تجريبي).' },
-        //   trigger: { seconds: 5 },
-        // });
+        // يمكنك جدولة إشعار تجريبي هنا إن رغبت
       } catch (e) {
         console.warn('Notifications error', e);
       }
     } else {
       Alert.alert('تم الإيقاف', 'تم إيقاف تذكيرات الأدوية.');
-      // يمكنك هنا إلغاء أي إشعارات مجدولة خاصة بالأدوية
-      try {
-        await Notifications.cancelAllScheduledNotificationsAsync();
-      } catch {}
+      try { await Notifications.cancelAllScheduledNotificationsAsync(); } catch {}
     }
   };
 
@@ -60,17 +77,12 @@ export default function AccountScreen() {
     if (v) Vibration.vibrate(60);
   };
 
-  // === Language switcher ===
   const handleChangeLanguage = (next: 'ar' | 'en') => {
     if (next === lang) return;
     setLang(next);
-
     const wantRTL = next === 'ar';
     if (I18nManager.isRTL !== wantRTL) {
-      try {
-        I18nManager.allowRTL(wantRTL);
-        I18nManager.forceRTL(wantRTL);
-      } catch {}
+      try { I18nManager.allowRTL(wantRTL); I18nManager.forceRTL(wantRTL); } catch {}
       Alert.alert(
         next === 'ar' ? 'تغيير اللغة' : 'Language Change',
         next === 'ar'
@@ -96,15 +108,23 @@ export default function AccountScreen() {
         <View style={styles.profileRow}>
           <Image source={require('../assets/images/avatar.png')} style={styles.avatar} />
           <View style={{ flex: 1, alignItems: 'flex-end' }}>
-            <Text style={styles.name}>{loading ? '...' : displayName}</Text>
+            <Text style={styles.name}>{displayName}</Text>
           </View>
-          {/* ✅ زر التعديل محذوف حسب طلبك */}
+          {/* لا يوجد زر تعديل بجانب الاسم */}
         </View>
       </View>
 
       <ScrollView contentContainerStyle={{ padding: scale(16), paddingBottom: scale(40) }} showsVerticalScrollIndicator={false}>
 
-        {/* التابعون (عنوان فوق + الرقم تحته = 2) */}
+        {/* ✅ قسم "حسابي" (قراءة فقط) + زر تعديل ينقلك لشاشة التحرير */}
+        <Section title="حسابي" icon={<Ionicons name="person-circle-outline" size={18} color="#007AC2" />}>
+          <Row label="الطول (سم)" value={heightText} />
+          <Row label="الوزن (كجم)" value={weightText} />
+          <Row label="فصيلة الدم" value={bloodText} last />
+          <PrimaryButton label="تعديل" onPress={() => router.push('./edit-health')} />
+        </Section>
+
+        {/* التابعون */}
         <Section title="التابعون" icon={<Ionicons name="people-outline" size={18} color="#007AC2" />}>
           <View style={styles.statBox}>
             <Text style={styles.statLabel}>عدد التابعين</Text>
@@ -117,7 +137,7 @@ export default function AccountScreen() {
         <Section title="التذكيرات والتنبيهات" icon={<Ionicons name="notifications-outline" size={18} color="#007AC2" />}>
           <ToggleRow label="تشغيل التذكيرات" value={remindersOn} onValueChange={handleToggleReminders} />
           <ToggleRow label="الصوت والاهتزاز" value={soundOn} onValueChange={handleToggleSound} last />
-          <SmallNote text="تم ربط التبديلات بإشعارات النظام (طلب إذن + مثال جدولة/إلغاء)." />
+          <SmallNote text="تم ربط التبديلات بإشعارات النظام (طلب إذن + مثال إلغاء)." />
         </Section>
 
         {/* الخصوصية والبيانات */}
@@ -221,6 +241,15 @@ function LangChip({ label, selected, onPress }:{
   );
 }
 
+// زر أساسي بسيط
+function PrimaryButton({ label, onPress }: { label: string; onPress: ()=>void }) {
+  return (
+    <TouchableOpacity onPress={onPress} activeOpacity={0.9} style={styles.primaryBtn}>
+      <Text style={styles.primaryBtnText}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
 /* ----------------- Styles ----------------- */
 const CARD_W = scale(343);
 
@@ -295,4 +324,10 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: 13, color: '#6C737F', marginBottom: 6 },
   statValue: { fontSize: 28, fontWeight: '800', color: '#111827', marginBottom: 4 },
   statHint: { fontSize: 12, color: '#6C737F' },
+
+  // Button
+  primaryBtn: {
+    backgroundColor: '#007AC2', borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 8
+  },
+  primaryBtnText: { color: '#FFF', fontWeight: '700', fontSize: 15 },
 });

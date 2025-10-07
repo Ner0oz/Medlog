@@ -13,7 +13,8 @@ public sealed class MedlogDbContext(DbContextOptions<MedlogDbContext> options) :
     public DbSet<Medication>  Medications  => Set<Medication>();
     public DbSet<Schedule>    Schedules    => Set<Schedule>();
     public DbSet<Dose>        Doses        => Set<Dose>();
-
+    public DbSet<SubjectMetrics> SubjectMetrics => Set<SubjectMetrics>();
+    public DbSet<SubjectAccess> SubjectAccess => Set<SubjectAccess>();
     protected override void OnModelCreating(ModelBuilder b)
         => b.ApplyConfigurationsFromAssembly(typeof(MedlogDbContext).Assembly);
 }
