@@ -1,3 +1,4 @@
+// src/Medlog.Infrastructure/Persistence/Configurations/ScheduleItemConfig.cs
 using Medlog.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -16,25 +17,24 @@ public sealed class ScheduleItemConfig : IEntityTypeConfiguration<ScheduleItem>
         e.Property(x => x.MedicationId) .HasColumnName("medication_id").IsRequired();
 
         e.Property(x => x.RuleJson)
-         .HasColumnName("rule_json")
-         .HasColumnType("jsonb");
+            .HasColumnName("rule_json")
+            .HasColumnType("jsonb");
 
-        e.Property(x => x.StartDate) .HasColumnName("start_date");
-        e.Property(x => x.EndDate)   .HasColumnName("end_date");
-        e.Property(x => x.CreatedAt) .HasColumnName("created_at");
-        e.Property(x => x.UpdatedAt) .HasColumnName("updated_at");
+        e.Property(x => x.StartDate).HasColumnName("start_date");
+        e.Property(x => x.EndDate)  .HasColumnName("end_date");
+        e.Property(x => x.CreatedAt).HasColumnName("created_at");
+        e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
 
-        // الـ dependent هو ScheduleItem (يمتلك الـFK)
-        e.HasOne<Schedule>()
-         .WithMany()
-         .HasForeignKey(x => x.ScheduleId)
-         .OnDelete(DeleteBehavior.Cascade);
+        // ScheduleItem (dependent) -> Schedule (principal)
+        e.HasOne(si => si.Schedule)
+            .WithMany(s => s.Items)          // explicit inverse nav to avoid shadow FKs
+            .HasForeignKey(si => si.ScheduleId)
+            .OnDelete(DeleteBehavior.Cascade);
 
-        e.HasOne<Medication>()
-         .WithMany()
-         .HasForeignKey(x => x.MedicationId)
-         .OnDelete(DeleteBehavior.Restrict);
+        // ScheduleItem -> Medication (one-to-many)
+        e.HasOne(si => si.Medication)
+            .WithMany(m => m.ScheduleItems)  // <-- IMPORTANT: map to Medication navigation
+            .HasForeignKey(si => si.MedicationId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
-
-

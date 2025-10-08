@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text.Json;
 
 namespace Medlog.Domain.Entities;
 
@@ -21,7 +20,7 @@ public sealed class ScheduleItem
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     // Navigation
-    public Schedule?   Schedule    { get; set; }
-    public Medication? Medication  { get; set; }
-    public List<Dose> Doses { get; set; } = new();
+    public Schedule?   Schedule   { get; set; }
+    public Medication? Medication { get; set; }
+    public List<Dose>  Doses      { get; set; } = new();
 }

@@ -12,7 +12,7 @@ public sealed class Dose
 
     public DateTimeOffset PlannedAt { get; set; }
 
-    public DoseStatus Status { get; set; } = DoseStatus.Pending;
+    public DoseStatus Status { get; set; } 
     public DateTimeOffset? TakenAt { get; set; }
     public string? Note { get; set; }
 

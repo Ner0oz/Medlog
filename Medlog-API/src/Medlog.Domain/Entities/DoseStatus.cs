@@ -1,10 +1,14 @@
 // src/Medlog.Domain/Entities/DoseStatus.cs
-namespace Medlog.Domain.Entities;
+using NpgsqlTypes;   // <-- مهم
 
-public enum DoseStatus
+namespace Medlog.Domain.Entities
 {
-    Pending,
-    Taken,
-    Missed,
-    Skipped
+    public enum DoseStatus
+    {
+        [PgName("pending")] Pending,
+        [PgName("taken")]   Taken,
+        [PgName("skipped")] Skipped,
+        // الكود عندك يستخدم Missed، نخليها موجودة ونربطها بتسمية DB
+        [PgName("missed")]  Missed
+    }
 }

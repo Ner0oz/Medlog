@@ -1,3 +1,4 @@
+// src/Medlog.Infrastructure/DependencyInjection.cs
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,41 +12,38 @@ using Medlog.Infrastructure.Interactions;
 using Medlog.Infrastructure.Auth;
 using Medlog.Infrastructure.Medications;
 using Medlog.Infrastructure.Schedules;
-// If you're using Npgsql's built-in naming conventions:
-// using Npgsql.EntityFrameworkCore.PostgreSQL.NamingConventions;
-// If you're using EFCore.NamingConventions package, no extra using needed.
+using Npgsql;                         // <-- مهم
+using Medlog.Domain.Entities;        // <-- لالتقاط DoseStatus
 
 namespace Medlog.Infrastructure;
 
 public static class DependencyInjection
 {
-public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration config)
-{
-// was: services.AddSingleton<RlsConnectionInterceptor>();
-services.AddScoped<RlsConnectionInterceptor>(); // <- Scoped or Transient
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration config)
+    {
+        services.AddScoped<RlsConnectionInterceptor>();
 
-services.AddDbContext<MedlogDbContext>((sp, opt) =>
-{
-    opt.UseNpgsql(config.GetConnectionString("Default"))
-       .UseSnakeCaseNamingConvention();
+        // ✅ سجّل enum مرة واحدة قبل AddDbContext
+        // يعمل مع نسخ Npgsql الأقدم (بدون DataSourceBuilder)
+        // NpgsqlConnection.GlobalTypeMapper.MapEnum<DoseStatus>("dose_status");
 
-    // DI-aware resolution — safe for scoped interceptor
-    opt.AddInterceptors(sp.GetRequiredService<RlsConnectionInterceptor>());
-});
+        services.AddDbContext<MedlogDbContext>((sp, opt) =>
+        {
+            opt.UseNpgsql(config.GetConnectionString("Default"))
+               .UseSnakeCaseNamingConvention();
 
+            opt.AddInterceptors(sp.GetRequiredService<RlsConnectionInterceptor>());
+        });
 
-
-    services.AddScoped<IInteractionService, InteractionService>();
-    services.AddScoped<IUserRepository, UserRepository>();
-    services.AddScoped<IUserProfileRepository, UserProfileRepository>();
-    services.AddScoped<IUnitOfWork, EfUnitOfWork>();
-    services.AddScoped<MedicationsQueryService>();
-    services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
-    services.AddSingleton<ITokenService, TokenService>();
-    // in src/Medlog.Infrastructure/DependencyInjection.cs
-    services.AddScoped<Medlog.Infrastructure.Schedules.ScheduleService>();
-    services.AddScoped<ScheduleService>();
-    return services;
-}
-
+        services.AddScoped<IInteractionService, InteractionService>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IUserProfileRepository, UserProfileRepository>();
+        services.AddScoped<IUnitOfWork, EfUnitOfWork>();
+        services.AddScoped<MedicationsQueryService>();
+        services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
+        services.AddSingleton<ITokenService, TokenService>();
+        services.AddScoped<Medlog.Infrastructure.Schedules.ScheduleService>();
+        services.AddScoped<ScheduleService>();
+        return services;
+    }
 }
