@@ -1,11 +1,16 @@
-// screens/DependentsListScreen.tsx
-import React, { memo, useMemo, useState } from "react";
+import React, { memo, useMemo, useState, useEffect, useCallback } from "react";
 import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import DraggableFlatList, { RenderItemParams } from "react-native-draggable-flatlist";
 import { useDependents } from "../contexts/DependentsContext";
-import TopBar from "../components/TopBar"; // ✅ استخدم التوب بار الموحد
+import TopBar from "../components/TopBar";
+import {
+  fetchDependents,
+  deleteDependents,
+  CANON_TO_REL,
+  DependentRow,
+} from "../services/dependents";
 
 const colors = {
   bg: "#F3F4F6",
@@ -52,8 +57,29 @@ const DependentCard = memo(function DependentCard({
 
 export default function DependentsListScreen() {
   const router = useRouter();
-  const { list, setList, toggleSelect, removeMany } = useDependents();
+  const { list, setList, toggleSelect } = useDependents();
   const [deleteMode, setDeleteMode] = useState(false);
+
+  // Load from backend
+  const refresh = useCallback(async () => {
+    try {
+      const rows: DependentRow[] = await fetchDependents();
+      const mapped = rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        relation: CANON_TO_REL[r.relation], // Arabic label
+        avatar: r.avatar ?? undefined,
+        selected: false,
+        priority: r.priority ?? 0,
+      }));
+      setList(mapped);
+    } catch (err) {
+      console.error(err);
+      Alert.alert("خطأ", "تعذر تحميل قائمة التابعين.");
+    }
+  }, [setList]);
+
+  useEffect(() => { refresh(); }, [refresh]);
 
   const data = useMemo(
     () => list.map(x => ({ ...x, avatar: (x as any).avatar || FALLBACK_AVATAR })),
@@ -62,6 +88,7 @@ export default function DependentsListScreen() {
   const selectedCount = useMemo(() => list.filter(x => x.selected).length, [list]);
 
   const handleDragEnd = ({ data: newOrder }: { data: typeof list }) => {
+    // local reorder only (if you want to persist priority, add a PATCH endpoint later)
     setList(newOrder.map((item, i) => ({ ...item, priority: i + 1 })));
   };
 
@@ -70,7 +97,20 @@ export default function DependentsListScreen() {
     if (!ids.length) return Alert.alert("تنبيه", "الرجاء تحديد تابع/تابعين للحذف.");
     Alert.alert("تأكيد الحذف", `سيتم حذف ${ids.length} عنصرًا، هل تريد المتابعة؟`, [
       { text: "إلغاء", style: "cancel" },
-      { text: "تأكيد", style: "destructive", onPress: () => { removeMany(ids); setDeleteMode(false); } },
+      {
+        text: "تأكيد",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await deleteDependents(ids);
+            await refresh();
+            setDeleteMode(false);
+          } catch (err) {
+            console.error(err);
+            Alert.alert("خطأ", "تعذر حذف التابعين.");
+          }
+        }
+      },
     ]);
   };
 
@@ -94,10 +134,8 @@ export default function DependentsListScreen() {
 
   return (
     <View style={styles.safe}>
-      {/* ✅ TopBar بدل الرجوع */}
       <TopBar title="قائمة التابعين" onBack={() => (router.canGoBack() ? router.back() : null)} />
 
-      {/* ✅ شريط أدوات تحت التوب بار: زر تفعيل الحذف */}
       <View style={styles.toolbarRow}>
         <Pressable
           onPress={() => setDeleteMode(v => !v)}
@@ -112,7 +150,6 @@ export default function DependentsListScreen() {
         </Pressable>
       </View>
 
-      {/* ✅ شريط تحديد يظهر فقط في وضع الحذف */}
       {deleteMode && (
         <View style={styles.selectionBar}>
           <Text style={styles.selectedLabel}>{selectedCount} :المحدّد</Text>
@@ -165,7 +202,6 @@ export default function DependentsListScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
 
-  // ✅ صف الأدوات تحت التوب بار
   toolbarRow: {
     paddingHorizontal: 16,
     paddingTop: 8,

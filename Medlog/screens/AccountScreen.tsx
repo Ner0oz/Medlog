@@ -1,16 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, Dimensions, ScrollView,
-  TouchableOpacity, Image, Switch, I18nManager, Alert, Vibration
+  TouchableOpacity, Image, Switch, I18nManager, Alert, Vibration, Share // NEW: Share
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
+import * as Clipboard from 'expo-clipboard'; // NEW: clipboard
 
 // 👇 عدّل هذا المسار حسب بنية مشروعك
 import { useUser } from '../contexts/UserContext';
+// NEW: API helper to create a link code (see bottom)
+import { createLinkCode } from '../services/dependents';
 
 const { width } = Dimensions.get('window');
 const BASE = 375;
@@ -62,7 +65,6 @@ export default function AccountScreen() {
           Alert.alert('لم يتم منح الإذن', 'فعّل أذونات الإشعارات من إعدادات النظام.');
           return;
         }
-        // يمكنك جدولة إشعار تجريبي هنا إن رغبت
       } catch (e) {
         console.warn('Notifications error', e);
       }
@@ -92,6 +94,44 @@ export default function AccountScreen() {
     }
   };
 
+  // =========================
+  // NEW: Generate link code UI state + handlers
+  // =========================
+  const [codeBusy, setCodeBusy] = useState(false);
+  const [linkCode, setLinkCode] = useState<string | null>(null);
+  const [expiresAt, setExpiresAt] = useState<string | null>(null);
+
+  const onGenerateCode = async () => {
+    try {
+      setCodeBusy(true);
+      // optional: pass intendedEmail or ttlMinutes
+      const res = await createLinkCode({ ttlMinutes: 30 });
+      setLinkCode(res.code);
+      setExpiresAt(res.expiresAt);
+      Alert.alert('تم الإنشاء', 'تم إنشاء رمز ربط التابع.');
+    } catch (e: any) {
+      console.error(e);
+      Alert.alert('خطأ', e?.response?.data?.error || 'تعذر إنشاء الرمز.');
+    } finally {
+      setCodeBusy(false);
+    }
+  };
+
+  const onCopyCode = async () => {
+    if (!linkCode) return;
+    await Clipboard.setStringAsync(linkCode);
+    Alert.alert('تم النسخ', 'تم نسخ الرمز إلى الحافظة.');
+  };
+
+  const onShareCode = async () => {
+    if (!linkCode) return;
+    try {
+      await Share.share({
+        message: `رمز ربط التابع: ${linkCode}\n${expiresAt ? `ينتهي: ${new Date(expiresAt).toLocaleString()}` : ''}`,
+      });
+    } catch {}
+  };
+
   return (
     <View style={styles.screen}>
       {/* Top Bar */}
@@ -116,12 +156,56 @@ export default function AccountScreen() {
 
       <ScrollView contentContainerStyle={{ padding: scale(16), paddingBottom: scale(40) }} showsVerticalScrollIndicator={false}>
 
-        {/* ✅ قسم "حسابي" (قراءة فقط) + زر تعديل ينقلك لشاشة التحرير */}
+        {/* ✅ قسم "حسابي" */}
         <Section title="حسابي" icon={<Ionicons name="person-circle-outline" size={18} color="#007AC2" />}>
           <Row label="الطول (سم)" value={heightText} />
           <Row label="الوزن (كجم)" value={weightText} />
           <Row label="فصيلة الدم" value={bloodText} last />
           <PrimaryButton label="تعديل" onPress={() => router.push('./edit-health')} />
+        </Section>
+
+        {/* ✅ NEW: رمز ربط التابع */}
+        <Section title="رمز ربط التابع" icon={<Ionicons name="link-outline" size={18} color="#007AC2" />}>
+          {!linkCode ? (
+            <>
+              <Text style={styles.note}>أنشئ رمزًا لمشاركته مع المراقب العائلي لإضافة نفسك كتابع.</Text>
+              <TouchableOpacity
+                onPress={onGenerateCode}
+                activeOpacity={0.9}
+                style={[styles.primaryBtn, codeBusy && { opacity: 0.6 }]}
+                disabled={codeBusy}
+              >
+                <Text style={styles.primaryBtnText}>{codeBusy ? 'جاري الإنشاء...' : 'إنشاء رمز'}</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <View style={styles.codeCard}>
+              <Text style={styles.codeValue}>{linkCode}</Text>
+              {expiresAt && (
+                <Text style={styles.codeExpire}>
+                  ينتهي في: {new Date(expiresAt).toLocaleString()}
+                </Text>
+              )}
+              <View style={styles.codeActions}>
+                <TouchableOpacity onPress={onCopyCode} style={styles.ghostBtn} activeOpacity={0.9}>
+                  <Ionicons name="copy-outline" size={16} color="#0F2644" />
+                  <Text style={styles.ghostTxt}>نسخ</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={onShareCode} style={styles.toolbarBtn} activeOpacity={0.9}>
+                  <Ionicons name="share-outline" size={16} color="#fff" />
+                  <Text style={styles.toolbarTxt}>مشاركة</Text>
+                </TouchableOpacity>
+              </View>
+              <TouchableOpacity
+                onPress={() => { setLinkCode(null); setExpiresAt(null); }}
+                style={[styles.ghostBtn, { alignSelf: 'center', marginTop: 8 }]}
+                activeOpacity={0.9}
+              >
+                <Ionicons name="refresh-outline" size={16} color="#0F2644" />
+                <Text style={styles.ghostTxt}>إنشاء رمز جديد</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </Section>
 
         {/* التابعون */}
@@ -306,7 +390,7 @@ const styles = StyleSheet.create({
   rowValueSmall: { fontSize: 12, color: '#6C737F', textAlign: 'right' },
   rowDivider: { height: 1, backgroundColor: '#E5E7EB', marginTop: scale(12) },
 
-  note: { fontSize: 12, color: '#6C737F', textAlign: 'right', marginTop: scale(4) },
+  note: { fontSize: 12, color: '#6C737F', textAlign: 'right', marginTop: 4 },
 
   // Lang picker
   langRow: { marginBottom: scale(12) },
@@ -330,4 +414,32 @@ const styles = StyleSheet.create({
     backgroundColor: '#007AC2', borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 8
   },
   primaryBtnText: { color: '#FFF', fontWeight: '700', fontSize: 15 },
+
+  // NEW: code card styles
+  codeCard: {
+    borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, padding: 12, backgroundColor: '#fff', marginTop: 8
+  },
+  codeValue: { textAlign: 'center', fontSize: 22, fontWeight: '800', letterSpacing: 2, color: '#0F2644' },
+  codeExpire: { textAlign: 'center', marginTop: 6, color: '#6C737F', fontSize: 12 },
+  codeActions: {
+    marginTop: 12, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between'
+  },
+  ghostBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E6EDF5',
+    backgroundColor: '#fff',
+    flexDirection: 'row', alignItems: 'center', gap: 8
+  },
+  ghostTxt: { fontSize: 14, fontWeight: '700', color: '#0F2644' },
+  toolbarBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: '#007AC2',
+    flexDirection: 'row', alignItems: 'center', gap: 8
+  },
+  toolbarTxt: { fontSize: 14, fontWeight: '800', color: '#fff' },
 });

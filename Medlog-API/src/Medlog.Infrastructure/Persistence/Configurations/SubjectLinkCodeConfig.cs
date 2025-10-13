@@ -6,17 +6,32 @@ namespace Medlog.Infrastructure.Persistence.Configurations;
 
 public sealed class SubjectLinkCodeConfig : IEntityTypeConfiguration<SubjectLinkCode>
 {
-    public void Configure(EntityTypeBuilder<SubjectLinkCode> e)
+    public void Configure(EntityTypeBuilder<SubjectLinkCode> b)
     {
-        e.ToTable("subject_link_codes", "public");
-        e.HasKey(x => x.Id);
+        b.ToTable("subject_link_codes", "public");
 
-        e.Property(x => x.Id).HasColumnName("id");
-        e.Property(x => x.SubjectId).HasColumnName("subject_id");
-        e.Property(x => x.EmailNorm).HasColumnName("email_norm");
-        e.Property(x => x.CodeHash).HasColumnName("code_hash");
-        e.Property(x => x.CreatedAt).HasColumnName("created_at");
-        e.Property(x => x.ExpiresAt).HasColumnName("expires_at");
-        e.Property(x => x.UsedAt).HasColumnName("used_at");
+        b.HasKey(x => x.Id);
+
+        b.Property(x => x.SubjectId).HasColumnName("subject_id");
+
+        b.Property(x => x.CodeHash)
+            .HasColumnName("code_hash")
+            .IsRequired();
+
+        b.Property(x => x.Salt)
+            .HasColumnName("salt")
+            .IsRequired();
+
+        b.Property(x => x.CreatedAt).HasColumnName("created_at");
+        b.Property(x => x.ExpiresAt).HasColumnName("expires_at");
+        b.Property(x => x.ConsumedAt).HasColumnName("consumed_at");
+
+        b.Property(x => x.UsesMax).HasColumnName("uses_max");
+        b.Property(x => x.UsesCount).HasColumnName("uses_count");
+
+        // optional nav
+        b.HasOne(x => x.Subject)
+         .WithMany()
+         .HasForeignKey(x => x.SubjectId);
     }
 }

@@ -1,7 +1,6 @@
+// Medlog.Infrastructure/Dependents/DependentsService.cs
+using System.Security.Cryptography;
 using System.Text;
-using System.Globalization;
-using System.Text.RegularExpressions;
-using Medlog.Domain.Abstractions.Security;
 using Medlog.Domain.Abstractions.Services;
 using Medlog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -9,222 +8,238 @@ using Npgsql;
 
 namespace Medlog.Infrastructure.Dependents;
 
-// ADO/Npgsql implementation mirroring your InteractionService pattern
+// NOTE: Ensure your Domain.Abstractions.Services has:
+//   Task<LinkCodeResponse> CreateLinkCodeAsync(int ttlMinutes, CancellationToken ct);
+//   public sealed class LinkCodeResponse { public string Code {get;init;} = default!; public DateTimeOffset ExpiresAt {get;init;} }
+// alongside the already-existing LinkAsync/ListAsync/RemoveAsync.
 public sealed class DependentsService : IDependentsService
 {
-    private readonly string _connString;
+    private readonly string _conn;
     private readonly ICurrentUser _current;
-    private readonly IPasswordHasher _hasher;
+    private readonly ISubjectAccessService _access;
 
-    public DependentsService(MedlogDbContext db, ICurrentUser current, IPasswordHasher hasher)
+    public DependentsService(MedlogDbContext db, ICurrentUser current, ISubjectAccessService access)
     {
-        _connString = db.Database.GetConnectionString()
-            ?? throw new Exception("No DB connection string configured.");
+        _conn = db.Database.GetConnectionString() ?? throw new Exception("No DB conn string");
         _current = current;
-        _hasher = hasher;
+        _access = access;
     }
 
-    private static readonly HashSet<string> AllowedRelations = new(StringComparer.OrdinalIgnoreCase)
+    // ====== IDependentsService ======
+    public async Task<LinkCodeResponse> CreateLinkCodeAsync(int ttlMinutes, CancellationToken ct)
     {
-        "self","father","mother","son","daughter","spouse",
-        "brother","sister","grandfather","grandmother","guardian","other"
-    };
+        var subjectId = await GetSelfSubjectIdAsync(ct);
 
-    public async Task<LinkDependentResult> LinkAsync(string email, string code, string relation, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(email))  throw new ArgumentException("Email is required.");
-        if (string.IsNullOrWhiteSpace(code))   throw new ArgumentException("Code is required.");
-        if (string.IsNullOrWhiteSpace(relation)) throw new ArgumentException("Relation is required.");
+        var plain = GenerateHumanCode(8);
+        var codeHash = Sha256Bytes(plain);
+        var salt = RandomBytes(16); // stored for future schemes; lookup is by code_hash
+        var expires = DateTimeOffset.UtcNow.AddMinutes(Math.Max(1, ttlMinutes));
 
-        var relationNorm = relation.Trim().ToLowerInvariant();
-        if (!AllowedRelations.Contains(relationNorm))
-            throw new ArgumentException("Invalid relation.");
-
-        var caregiverId = _current.UserId;
-        var emailNorm = email.Trim().ToLowerInvariant();
-
-        await using var conn = new NpgsqlConnection(_connString);
+        await using var conn = new NpgsqlConnection(_conn);
         await conn.OpenAsync(ct);
 
-        // 1) Find dependent user by email
-        Guid depUserId;
-        string depEmail;
         await using (var cmd = new NpgsqlCommand("""
-            select u."Id", u."Email"
-            from public."users" u
-            where lower(u."Email") = @e
-            limit 1
+            insert into public.subject_link_codes
+                (subject_id, code_hash, salt, created_at, expires_at, uses_max, uses_count)
+            values
+                (@sid, @hash, @salt, now(), @exp, 1, 0)
         """, conn))
         {
-            cmd.Parameters.AddWithValue("e", emailNorm);
-            await using var rd = await cmd.ExecuteReaderAsync(ct);
-            if (!await rd.ReadAsync(ct))
-                throw new InvalidOperationException("User not found.");
-            depUserId = rd.GetGuid(0);
-            depEmail = rd.GetString(1);
+            cmd.Parameters.AddWithValue("sid", subjectId);
+            cmd.Parameters.AddWithValue("hash", codeHash);
+            cmd.Parameters.AddWithValue("salt", salt);
+            cmd.Parameters.AddWithValue("exp", expires);
+            await cmd.ExecuteNonQueryAsync(ct);
         }
 
-        // 2) Find their subject (self)
-        Guid depSubjectId;
-        await using (var cmd = new NpgsqlCommand("""
-            select s.id
-            from public.subjects s
-            where s.account_user_id = @uid
-            limit 1
-        """, conn))
-        {
-            cmd.Parameters.AddWithValue("uid", depUserId);
-            var r = await cmd.ExecuteScalarAsync(ct);
-            if (r is null) throw new InvalidOperationException("Subject not found.");
-            depSubjectId = (Guid)r;
-        }
+        return new LinkCodeResponse { Code = plain, ExpiresAt = expires };
+    }
 
-        // 3) Fetch a valid link code row (email match or wildcard "*")
-        Guid codeId;
-        string codeHash;
+    public async Task<LinkDependentResult> LinkAsync(string code, string relation, CancellationToken ct)
+    {
+        var caretakerUserId = _current.UserId;
+        var codeHash = Sha256Bytes(code);
+
+        await using var conn = new NpgsqlConnection(_conn);
+        await conn.OpenAsync(ct);
+
+        Guid rowId;
+        Guid subjectId;
+        DateTimeOffset expiresAt;
+        int usesMax, usesCount;
+        DateTimeOffset? consumedAt;
+
         await using (var cmd = new NpgsqlCommand("""
-            select id, code_hash
+            select id, subject_id, expires_at, uses_max, uses_count, consumed_at
             from public.subject_link_codes
-            where subject_id = @sid
-              and used_at is null
-              and expires_at > now()
-              and (email_norm = '*' or email_norm = @e)
-            order by created_at desc
+            where code_hash = @hash
             limit 1
         """, conn))
         {
-            cmd.Parameters.AddWithValue("sid", depSubjectId);
-            cmd.Parameters.AddWithValue("e", emailNorm);
+            cmd.Parameters.AddWithValue("hash", codeHash);
             await using var rd = await cmd.ExecuteReaderAsync(ct);
             if (!await rd.ReadAsync(ct))
-                throw new InvalidOperationException("Invalid or expired code.");
-            codeId = rd.GetGuid(0);
-            codeHash = rd.GetString(1);
+                throw new InvalidOperationException("Invalid code.");
+
+            rowId     = rd.GetGuid(0);
+            subjectId = rd.GetGuid(1);
+            expiresAt = rd.GetFieldValue<DateTimeOffset>(2);
+            usesMax   = rd.GetInt32(3);
+            usesCount = rd.GetInt32(4);
+            consumedAt = rd.IsDBNull(5) ? (DateTimeOffset?)null : rd.GetFieldValue<DateTimeOffset>(5);
         }
 
-        // 4) Verify code hash (use same hasher as Auth)
-        if (!_hasher.Verify(code, codeHash))
-            throw new InvalidOperationException("Invalid or expired code.");
+        if (expiresAt <= DateTimeOffset.UtcNow)
+            throw new InvalidOperationException("Code expired.");
+        if (usesCount >= usesMax || consumedAt is not null)
+            throw new InvalidOperationException("Code already used.");
 
-        // 5) Upsert subject_access (user_id, subject_id) -> role/relationship
+        // Prevent linking your own self
+        var selfSubjectId = await GetSelfSubjectIdAsync(ct);
+        if (subjectId == selfSubjectId)
+            throw new InvalidOperationException("Cannot link yourself as your own dependent.");
+
+        // Grant access
         await using (var cmd = new NpgsqlCommand("""
             insert into public.subject_access (user_id, subject_id, role, relationship)
             values (@uid, @sid, 'editor', @rel)
-            on conflict (user_id, subject_id)
-            do update set role = excluded.role, relationship = excluded.relationship
+            on conflict (user_id, subject_id) do nothing
         """, conn))
         {
-            cmd.Parameters.AddWithValue("uid", caregiverId);
-            cmd.Parameters.AddWithValue("sid", depSubjectId);
-            cmd.Parameters.AddWithValue("rel", relationNorm);
+            cmd.Parameters.AddWithValue("uid", caretakerUserId);
+            cmd.Parameters.AddWithValue("sid", subjectId);
+            cmd.Parameters.AddWithValue("rel", relation); // expect canonical values (e.g., 'father','mother','other')
             await cmd.ExecuteNonQueryAsync(ct);
         }
 
-        // 6) Mark code as used
+        // Consume (single-use default)
         await using (var cmd = new NpgsqlCommand("""
             update public.subject_link_codes
-               set used_at = now()
+               set uses_count = uses_count + 1,
+                   consumed_at = case when uses_count + 1 >= uses_max then now() else consumed_at end
              where id = @id
         """, conn))
         {
-            cmd.Parameters.AddWithValue("id", codeId);
+            cmd.Parameters.AddWithValue("id", rowId);
             await cmd.ExecuteNonQueryAsync(ct);
         }
 
-        // 7) Compose display name from user_profiles (fallback to email local-part)
-        string displayName;
-        await using (var cmd = new NpgsqlCommand("""
-            select coalesce(nullif(trim(coalesce(p.first_name,'') || ' ' || coalesce(p.last_name,'')), ''), '')
-            from public.user_profiles p
-            where p.user_id = @uid
-            limit 1
-        """, conn))
-        {
-            cmd.Parameters.AddWithValue("uid", depUserId);
-            var r = await cmd.ExecuteScalarAsync(ct);
-            var name = (r as string) ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(name))
-                name = depEmail.Split('@')[0];
-            displayName = name;
-        }
+        var displayName = await ResolveSubjectDisplayNameAsync(conn, subjectId, ct);
 
         return new LinkDependentResult
         {
-            SubjectId = depSubjectId,
+            SubjectId = subjectId,
             Name = displayName,
-            Relation = relationNorm,
+            Relation = relation,
             Avatar = null
         };
     }
 
-    public async Task<IReadOnlyList<DependentListItem>> ListAsync(CancellationToken ct)
-    {
-        var uid = _current.UserId;
-        var items = new List<DependentListItem>(8);
+public async Task<IReadOnlyList<DependentListItem>> ListAsync(CancellationToken ct)
+{
+    await using var conn = new NpgsqlConnection(_conn);
+    await conn.OpenAsync(ct);
 
-        await using var conn = new NpgsqlConnection(_connString);
+    // Return all subjects the current user can access EXCEPT their own self
+    await using var cmd = new NpgsqlCommand("""
+        select
+            sa.subject_id as id,
+            coalesce(nullif(trim(up.first_name || ' ' || up.last_name), ''), u."Email") as name,
+            sa.relationship as relation,
+            null::text as avatar,
+            0 as priority
+        from public.subject_access sa
+        join public.subjects s on s.id = sa.subject_id
+        join public.users u on u."Id" = s.account_user_id
+        left join public.user_profiles up on up.user_id = u."Id"
+        where sa.user_id = @uid
+          and sa.relationship <> 'self'
+        order by name asc
+    """, conn);
+
+    cmd.Parameters.AddWithValue("uid", _current.UserId);
+
+    var list = new List<DependentListItem>();
+    await using var rd = await cmd.ExecuteReaderAsync(ct);
+    while (await rd.ReadAsync(ct))
+    {
+        list.Add(new DependentListItem
+        {
+            Id        = rd.GetGuid(0),
+            Name      = rd.GetString(1),
+            Relation  = rd.GetString(2),
+            Avatar    = rd.IsDBNull(3) ? null : rd.GetString(3),
+            Priority  = rd.GetInt32(4),
+        });
+    }
+    return list;
+}
+
+public async Task RemoveAsync(Guid subjectId, CancellationToken ct)
+{
+    // Remove only the current user's access to that subject (not the subject itself)
+    await using var conn = new NpgsqlConnection(_conn);
+    await conn.OpenAsync(ct);
+
+    await using var cmd = new NpgsqlCommand("""
+        delete from public.subject_access
+        where user_id = @uid and subject_id = @sid
+    """, conn);
+    cmd.Parameters.AddWithValue("uid", _current.UserId);
+    cmd.Parameters.AddWithValue("sid", subjectId);
+    await cmd.ExecuteNonQueryAsync(ct);
+}
+
+    // ====== helpers ======
+    private async Task<Guid> GetSelfSubjectIdAsync(CancellationToken ct)
+    {
+        await using var conn = new NpgsqlConnection(_conn);
         await conn.OpenAsync(ct);
 
         await using var cmd = new NpgsqlCommand("""
-            select sa.subject_id,
-                   sa.relationship,
-                   coalesce(nullif(trim(coalesce(p.first_name,'') || ' ' || coalesce(p.last_name,'')), ''), split_part(u."Email",'@',1)) as display_name
-            from public.subject_access sa
-            join public.subjects s on s.id = sa.subject_id
-            join public."users" u on u."Id" = s.account_user_id
-            left join public.user_profiles p on p.user_id = u."Id"
-            where sa.user_id = @uid
-              and sa.relationship <> 'self'
-            order by display_name asc
-        """, conn);
-
-        cmd.Parameters.AddWithValue("uid", uid);
-        await using var rd = await cmd.ExecuteReaderAsync(ct);
-        while (await rd.ReadAsync(ct))
-        {
-            items.Add(new DependentListItem
-            {
-                Id = rd.GetGuid(0),
-                Relation = rd.GetString(1),
-                Name = rd.GetString(2),
-                Avatar = null,
-                Priority = 0
-            });
-        }
-
-        return items;
-    }
-
-    public async Task RemoveAsync(Guid subjectId, CancellationToken ct)
-    {
-        var uid = _current.UserId;
-
-        await using var conn = new NpgsqlConnection(_connString);
-        await conn.OpenAsync(ct);
-
-        // Prevent removing 'self'
-        await using (var checkCmd = new NpgsqlCommand("""
-            select relationship
-            from public.subject_access
-            where user_id = @uid and subject_id = @sid
+            select s.id
+            from public.subjects s
+            where s.account_user_id = @uid and s.type = 'self'
             limit 1
-        """, conn))
-        {
-            checkCmd.Parameters.AddWithValue("uid", uid);
-            checkCmd.Parameters.AddWithValue("sid", subjectId);
-            var rel = (string?)await checkCmd.ExecuteScalarAsync(ct);
-            if (rel is null) throw new KeyNotFoundException("Access not found.");
-            if (rel == "self") throw new InvalidOperationException("Cannot remove self.");
-        }
-
-        await using (var delCmd = new NpgsqlCommand("""
-            delete from public.subject_access
-            where user_id = @uid and subject_id = @sid
-        """, conn))
-        {
-            delCmd.Parameters.AddWithValue("uid", uid);
-            delCmd.Parameters.AddWithValue("sid", subjectId);
-            await delCmd.ExecuteNonQueryAsync(ct);
-        }
+        """, conn);
+        cmd.Parameters.AddWithValue("uid", _current.UserId);
+        var obj = await cmd.ExecuteScalarAsync(ct);
+        if (obj is Guid g) return g;
+        throw new InvalidOperationException("Self subject not found for current user.");
     }
+
+    private static string GenerateHumanCode(int len = 8)
+    {
+        const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // skip 0/O/I/1
+        Span<byte> buf = stackalloc byte[len];
+        RandomNumberGenerator.Fill(buf);
+        var sb = new StringBuilder(len);
+        for (int i = 0; i < len; i++) sb.Append(alphabet[buf[i] % alphabet.Length]);
+        return sb.ToString();
+    }
+
+    private static byte[] RandomBytes(int len)
+    {
+        var data = new byte[len];
+        RandomNumberGenerator.Fill(data);
+        return data;
+    }
+
+    private static byte[] Sha256Bytes(string s) => SHA256.HashData(Encoding.UTF8.GetBytes(s));
+
+private static async Task<string> ResolveSubjectDisplayNameAsync(
+    NpgsqlConnection conn, Guid subjectId, CancellationToken ct)
+{
+    await using var cmd = new NpgsqlCommand("""
+        select coalesce(trim(up.first_name || ' ' || up.last_name), u."Email") as display_name
+        from public.subjects s
+        join public.users u on u."Id" = s.account_user_id
+        left join public.user_profiles up on up.user_id = u."Id"
+        where s.id = @sid
+        limit 1
+    """, conn);
+    cmd.Parameters.AddWithValue("sid", subjectId);
+    return (string?)await cmd.ExecuteScalarAsync(ct) ?? "—";
+}
+
 }

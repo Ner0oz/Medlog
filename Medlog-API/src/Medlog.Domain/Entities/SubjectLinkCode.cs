@@ -4,9 +4,20 @@ public sealed class SubjectLinkCode
 {
     public Guid Id { get; set; }
     public Guid SubjectId { get; set; }
-    public string EmailNorm { get; set; } = default!; // normalized caregiver email or "*" to allow any
-    public string CodeHash { get; set; } = default!;
+
+    // bytea in DB
+    public byte[] CodeHash { get; set; } = default!;
+    public byte[] Salt { get; set; } = default!;
+
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
-    public DateTimeOffset? UsedAt { get; set; }
+
+    // NULL until max usage is reached. Mirrors `consumed_at` in DB.
+    public DateTimeOffset? ConsumedAt { get; set; }
+
+    public int UsesMax { get; set; }   // default 1
+    public int UsesCount { get; set; } // default 0
+
+    // (optional) Nav
+    public Subject? Subject { get; set; }
 }

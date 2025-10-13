@@ -8,7 +8,7 @@ using Medlog.Application.Health.Commands;
 namespace Medlog.Api.Controllers;
 
 [ApiController]
-[Route("subjects/{subjectId:guid}/metrics")]
+[Route("api/v1/subjects/{subjectId:guid}/metrics")]
 [Authorize]
 public sealed class SubjectMetricsController : ControllerBase
 {
