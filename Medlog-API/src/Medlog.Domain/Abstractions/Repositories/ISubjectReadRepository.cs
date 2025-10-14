@@ -18,4 +18,7 @@ public interface ISubjectReadRepository
 
     // all subjects this caretaker (current user) can see, with relationship
     Task<IReadOnlyList<DependentRow>> ListDependentsAsync(Guid caretakerUserId, CancellationToken ct);
+
+    Task<bool> CanEditAsync(Guid subjectId, Guid userId, CancellationToken ct);
+    
 }

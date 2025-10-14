@@ -10,6 +10,11 @@ public sealed class SubjectReadRepository : ISubjectReadRepository
     private readonly MedlogDbContext _db;
     public SubjectReadRepository(MedlogDbContext db) => _db = db;
 
+    public async Task<bool> CanEditAsync(Guid subjectId, Guid userId, CancellationToken ct)
+            => await _db.SubjectAccess
+                .AsNoTracking()
+                .AnyAsync(a => a.SubjectId == subjectId && a.UserId == userId && (a.Role == "editor" || a.Role == "owner"), ct);
+            
     public async Task<Guid?> GetOwnerUserIdAsync(Guid subjectId, CancellationToken ct)
         => await _db.Subjects
             .Where(s => s.Id == subjectId)

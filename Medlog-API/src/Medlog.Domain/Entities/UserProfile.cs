@@ -40,4 +40,12 @@ public sealed class UserProfile
     }
 
     private void Touch() => UpdatedAt = DateTimeOffset.UtcNow;
+
+    // Domain.Entities/UserProfile.cs
+public void SetAvatarUrl(string? path)
+{
+    AvatarUrl = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
+    UpdatedAt = DateTimeOffset.UtcNow;
+}
+
 }
