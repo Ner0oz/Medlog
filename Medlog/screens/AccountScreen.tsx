@@ -1,52 +1,156 @@
+// screens/AccountScreen.tsx
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, Dimensions, ScrollView,
-  TouchableOpacity, Image, Switch, I18nManager, Alert, Vibration, Share // NEW: Share
+  TouchableOpacity, Image, Switch, I18nManager, Alert, Vibration, Share
 } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
-import * as Clipboard from 'expo-clipboard'; // NEW: clipboard
+import * as Clipboard from 'expo-clipboard';
+import * as ImagePicker from 'expo-image-picker';
 
-// 👇 عدّل هذا المسار حسب بنية مشروعك
 import { useUser } from '../contexts/UserContext';
-// NEW: API helper to create a link code (see bottom)
 import { createLinkCode } from '../services/dependents';
+import { createAvatarUploadUrl, setAvatarPath, getAvatarViewUrl } from '../services/avatars';
+import { getSelfSubject } from '../services/subjects';
 
 const { width } = Dimensions.get('window');
 const BASE = 375;
 const scale = (n: number) => (width / BASE) * n;
 
 const STORAGE_KEY = 'account_health_basics'; // {heightCm, weightKg, bloodType}
-
 type Basics = { heightCm?: number; weightKg?: number; bloodType?: string };
 
 export default function AccountScreen() {
-  const [remindersOn, setRemindersOn] = useState(true);
-  const [soundOn, setSoundOn] = useState(true);
-  const [lang, setLang] = useState<'ar' | 'en'>(I18nManager.isRTL ? 'ar' : 'en');
-
-  // 👇 user context
+  // ---- user display name ----
   const { user, loading } = useUser();
   const displayName =
     loading ? '...' :
     (user && ([user.firstName, user.lastName].filter(Boolean).join(' ') || user.email)) || 'Guest';
 
-  // 👇 basics (read-only in this screen)
-  const [basics, setBasics] = useState<Basics | null>(null);
+  // ---- self subject id (fetched from API) ----
+  const [selfSubjectId, setSelfSubjectId] = useState<string | null>(null);
+  const [selfLoading, setSelfLoading] = useState(true);
 
-  const loadBasics = async () => {
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await getSelfSubject(); // -> { id: "<guid>" }
+        setSelfSubjectId(res.id ?? null);
+      } catch {
+        setSelfSubjectId(null);
+      } finally {
+        setSelfLoading(false);
+      }
+    })();
+  }, []);
+
+  // ---- avatar ----
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      if (!selfSubjectId) return;
+      try {
+        const { url } = await getAvatarViewUrl(selfSubjectId);
+        setAvatarUrl(url); // 200 → signed URL
+      } catch {
+        setAvatarUrl(null); // 404 → no avatar
+      }
+    })();
+  }, [selfSubjectId]);
+
+  const handleChangePhoto = async () => {
     try {
-      const raw = await AsyncStorage.getItem(STORAGE_KEY);
-      if (raw) setBasics(JSON.parse(raw));
-      else setBasics(null);
-    } catch {
-      setBasics(null);
+      if (!selfSubjectId) {
+        if (selfLoading) return; // still loading
+        Alert.alert('خطأ', 'لا يمكن تحديد الملف الشخصي.');
+        return;
+      }
+
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('الإذن مطلوب', 'اسمح بالوصول للصور لاختيار صورة شخصية.');
+        return;
+      }
+
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.9,
+      });
+      if (picked.canceled || !picked.assets?.length) return;
+
+      const asset = picked.assets[0];
+      const fileUri = asset.uri;
+      const fileName = (asset.fileName ?? 'avatar.jpg').replace(/\s+/g, '_');
+      const contentType = asset.mimeType ?? 'image/jpeg';
+
+      // 1) ask backend for signed upload URL
+      const { uploadUrl, path } = await createAvatarUploadUrl(selfSubjectId, fileName);
+
+      // 2) upload to storage (PUT)
+      const file = await fetch(fileUri);
+      const blob = await file.blob();
+      const putRes = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': contentType },
+        body: blob,
+      });
+      if (!putRes.ok) throw new Error(`Upload failed: ${putRes.status}`);
+
+      // 3) persist avatar path in profile
+      await setAvatarPath(selfSubjectId, path);
+
+      // 4) get a fresh signed view url
+      const { url } = await getAvatarViewUrl(selfSubjectId);
+      setAvatarUrl(url);
+      Alert.alert('تم', 'تم تحديث صورتك الشخصية.');
+    } catch (e: any) {
+      console.error(e);
+      Alert.alert('خطأ', e?.message ?? 'تعذر تحديث الصورة.');
     }
   };
 
+  const handleRemovePhoto = async () => {
+    try {
+      if (!selfSubjectId) {
+        if (selfLoading) return;
+        Alert.alert('خطأ', 'لا يمكن تحديد الملف الشخصي.');
+        return;
+      }
+      await setAvatarPath(selfSubjectId, null); // remove
+      setAvatarUrl(null);
+      Alert.alert('تم', 'تم حذف صورتك الشخصية.');
+    } catch (e: any) {
+      console.error(e);
+      Alert.alert('خطأ', e?.message ?? 'تعذر حذف الصورة.');
+    }
+  };
+
+  const onPressAvatar = () => {
+    Alert.alert(
+      'الصورة الشخصية',
+      'اختر إجراءًا',
+      [
+        { text: 'تغيير الصورة', onPress: handleChangePhoto },
+        { text: 'إزالة الصورة', onPress: handleRemovePhoto, style: 'destructive' },
+        { text: 'إلغاء', style: 'cancel' },
+      ],
+      { cancelable: true }
+    );
+  };
+
+  // ---- basics (health) from local storage (read-only here) ----
+  const [basics, setBasics] = useState<Basics | null>(null);
+  const loadBasics = async () => {
+    try {
+      const raw = await AsyncStorage.getItem(STORAGE_KEY);
+      setBasics(raw ? JSON.parse(raw) : null);
+    } catch { setBasics(null); }
+  };
   useEffect(() => { loadBasics(); }, []);
   useFocusEffect(React.useCallback(() => { loadBasics(); }, []));
 
@@ -54,7 +158,11 @@ export default function AccountScreen() {
   const weightText = basics?.weightKg ? `${basics.weightKg} كجم` : '—';
   const bloodText  = basics?.bloodType || '—';
 
-  // === Toggles handlers ===
+  // ---- reminders / sound / language ----
+  const [remindersOn, setRemindersOn] = useState(true);
+  const [soundOn, setSoundOn] = useState(true);
+  const [lang, setLang] = useState<'ar' | 'en'>(I18nManager.isRTL ? 'ar' : 'en');
+
   const handleToggleReminders = async (v: boolean) => {
     setRemindersOn(v);
     if (v) {
@@ -63,22 +171,14 @@ export default function AccountScreen() {
         const { status } = await Notifications.requestPermissionsAsync();
         if (status !== 'granted') {
           Alert.alert('لم يتم منح الإذن', 'فعّل أذونات الإشعارات من إعدادات النظام.');
-          return;
         }
-      } catch (e) {
-        console.warn('Notifications error', e);
-      }
+      } catch (e) { console.warn('Notifications error', e); }
     } else {
       Alert.alert('تم الإيقاف', 'تم إيقاف تذكيرات الأدوية.');
       try { await Notifications.cancelAllScheduledNotificationsAsync(); } catch {}
     }
   };
-
-  const handleToggleSound = (v: boolean) => {
-    setSoundOn(v);
-    if (v) Vibration.vibrate(60);
-  };
-
+  const handleToggleSound = (v: boolean) => { setSoundOn(v); if (v) Vibration.vibrate(60); };
   const handleChangeLanguage = (next: 'ar' | 'en') => {
     if (next === lang) return;
     setLang(next);
@@ -94,9 +194,7 @@ export default function AccountScreen() {
     }
   };
 
-  // =========================
-  // NEW: Generate link code UI state + handlers
-  // =========================
+  // ---- link code (dependents) ----
   const [codeBusy, setCodeBusy] = useState(false);
   const [linkCode, setLinkCode] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
@@ -104,7 +202,6 @@ export default function AccountScreen() {
   const onGenerateCode = async () => {
     try {
       setCodeBusy(true);
-      // optional: pass intendedEmail or ttlMinutes
       const res = await createLinkCode({ ttlMinutes: 30 });
       setLinkCode(res.code);
       setExpiresAt(res.expiresAt);
@@ -116,13 +213,7 @@ export default function AccountScreen() {
       setCodeBusy(false);
     }
   };
-
-  const onCopyCode = async () => {
-    if (!linkCode) return;
-    await Clipboard.setStringAsync(linkCode);
-    Alert.alert('تم النسخ', 'تم نسخ الرمز إلى الحافظة.');
-  };
-
+  const onCopyCode = async () => { if (linkCode) { await Clipboard.setStringAsync(linkCode); Alert.alert('تم النسخ', 'تم نسخ الرمز إلى الحافظة.'); } };
   const onShareCode = async () => {
     if (!linkCode) return;
     try {
@@ -146,17 +237,20 @@ export default function AccountScreen() {
         </View>
 
         <View style={styles.profileRow}>
-          <Image source={require('../assets/images/avatar.png')} style={styles.avatar} />
+          <TouchableOpacity onPress={onPressAvatar} activeOpacity={0.9}>
+            <Image
+              source={avatarUrl ? { uri: avatarUrl } : require('../assets/images/avatar.png')}
+              style={styles.avatar}
+            />
+          </TouchableOpacity>
           <View style={{ flex: 1, alignItems: 'flex-end' }}>
             <Text style={styles.name}>{displayName}</Text>
           </View>
-          {/* لا يوجد زر تعديل بجانب الاسم */}
         </View>
       </View>
 
       <ScrollView contentContainerStyle={{ padding: scale(16), paddingBottom: scale(40) }} showsVerticalScrollIndicator={false}>
-
-        {/* ✅ قسم "حسابي" */}
+        {/* Account basics */}
         <Section title="حسابي" icon={<Ionicons name="person-circle-outline" size={18} color="#007AC2" />}>
           <Row label="الطول (سم)" value={heightText} />
           <Row label="الوزن (كجم)" value={weightText} />
@@ -164,7 +258,7 @@ export default function AccountScreen() {
           <PrimaryButton label="تعديل" onPress={() => router.push('./edit-health')} />
         </Section>
 
-        {/* ✅ NEW: رمز ربط التابع */}
+        {/* Link code */}
         <Section title="رمز ربط التابع" icon={<Ionicons name="link-outline" size={18} color="#007AC2" />}>
           {!linkCode ? (
             <>
@@ -181,11 +275,7 @@ export default function AccountScreen() {
           ) : (
             <View style={styles.codeCard}>
               <Text style={styles.codeValue}>{linkCode}</Text>
-              {expiresAt && (
-                <Text style={styles.codeExpire}>
-                  ينتهي في: {new Date(expiresAt).toLocaleString()}
-                </Text>
-              )}
+              {expiresAt && <Text style={styles.codeExpire}>ينتهي في: {new Date(expiresAt).toLocaleString()}</Text>}
               <View style={styles.codeActions}>
                 <TouchableOpacity onPress={onCopyCode} style={styles.ghostBtn} activeOpacity={0.9}>
                   <Ionicons name="copy-outline" size={16} color="#0F2644" />
@@ -208,7 +298,7 @@ export default function AccountScreen() {
           )}
         </Section>
 
-        {/* التابعون */}
+        {/* Dependents (placeholder stats) */}
         <Section title="التابعون" icon={<Ionicons name="people-outline" size={18} color="#007AC2" />}>
           <View style={styles.statBox}>
             <Text style={styles.statLabel}>عدد التابعين</Text>
@@ -217,19 +307,14 @@ export default function AccountScreen() {
           </View>
         </Section>
 
-        {/* التذكيرات والتنبيهات */}
+        {/* Notifications */}
         <Section title="التذكيرات والتنبيهات" icon={<Ionicons name="notifications-outline" size={18} color="#007AC2" />}>
           <ToggleRow label="تشغيل التذكيرات" value={remindersOn} onValueChange={handleToggleReminders} />
-          <ToggleRow label="الصوت والاهتزاز" value={soundOn} onValueChange={handleToggleSound} last />
+          <ToggleRow label="الصوت والاهتزاز" value={soundOn} onValueChange={setSoundOn} last />
           <SmallNote text="تم ربط التبديلات بإشعارات النظام (طلب إذن + مثال إلغاء)." />
         </Section>
 
-        {/* الخصوصية والبيانات */}
-        <Section title="الخصوصية والبيانات" icon={<Ionicons name="shield-checkmark-outline" size={18} color="#007AC2" />}>
-          <LinkRow label="تصدير السجل الطبي (PDF/CSV)" onPress={() => { /* TODO */ }} last />
-        </Section>
-
-        {/* إعدادات التطبيق */}
+        {/* App settings */}
         <Section title="إعدادات التطبيق" icon={<Ionicons name="settings-outline" size={18} color="#007AC2" />}>
           <View style={styles.langRow}>
             <Text style={styles.rowLabel}>اللغة</Text>
@@ -240,7 +325,7 @@ export default function AccountScreen() {
           </View>
         </Section>
 
-        {/* الدعم والمساعدة */}
+        {/* Support */}
         <Section title="الدعم والمساعدة" icon={<Ionicons name="help-circle-outline" size={18} color="#007AC2" />}>
           <LinkRow label="تواصل معنا" onPress={() => router.push('./support')} />
           <Row label="إصدار التطبيق" value="v1.0.0" last />
@@ -250,7 +335,7 @@ export default function AccountScreen() {
   );
 }
 
-/* ------- أجزاء مساعدة قابلة لإعادة الاستخدام ------- */
+/* ------- Reusable parts ------- */
 function Section({ title, icon, children }: { title: string; icon?: React.ReactElement; children: React.ReactNode }) {
   return (
     <View style={styles.cardShadowOuter}>
@@ -314,10 +399,7 @@ function LangChip({ label, selected, onPress }:{
   return (
     <TouchableOpacity
       onPress={onPress}
-      style={[
-        styles.langChip,
-        selected && styles.langChipSelected
-      ]}
+      style={[styles.langChip, selected && styles.langChipSelected]}
       activeOpacity={0.9}
     >
       <Text style={[styles.langChipText, selected && styles.langChipTextSelected]}>{label}</Text>
@@ -325,7 +407,6 @@ function LangChip({ label, selected, onPress }:{
   );
 }
 
-// زر أساسي بسيط
 function PrimaryButton({ label, onPress }: { label: string; onPress: ()=>void }) {
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.9} style={styles.primaryBtn}>
@@ -336,7 +417,6 @@ function PrimaryButton({ label, onPress }: { label: string; onPress: ()=>void })
 
 /* ----------------- Styles ----------------- */
 const CARD_W = scale(343);
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F4F7F9' },
 
@@ -351,23 +431,23 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   topCircleBig: {
-    position: 'absolute', top: -150, left: -100, width: 260, height: 280, borderRadius: 120, backgroundColor: '#007AC2',
+    position: 'absolute', top: -150, left: -100, width: 260, height: 280,
+    borderRadius: 120, backgroundColor: '#007AC2',
   },
   topCircleSmall: {
-    position: 'absolute', top: -120, left: 20, width: 200, height: 200, borderRadius: 100, backgroundColor: '#007bc287', opacity: 0.9,
+    position: 'absolute', top: -120, left: 20, width: 200, height: 200,
+    borderRadius: 100, backgroundColor: '#007bc287', opacity: 0.9,
   },
   topRow: {
-    position: 'absolute', top: scale(18), left: scale(16), right: scale(16), flexDirection: 'row',
-    alignItems: 'center', justifyContent: 'space-between',
+    position: 'absolute', top: scale(18), left: scale(16), right: scale(16),
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
   topTitle: { fontSize: 18, fontWeight: '700', color: '#073B5B' },
   iconBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
 
-  profileRow: {
-    flexDirection: 'row', alignItems: 'center', marginBottom: scale(16),
-  },
+  profileRow: { flexDirection: 'row', alignItems: 'center', marginBottom: scale(16) },
   avatar: { width: 54, height: 54, borderRadius: 27, borderWidth: 2, borderColor: '#fff', marginRight: scale(12) },
-  name: { fontSize: 25, fontWeight: '700', color: '#111827', textAlign: 'right', marginRight: 10},
+  name: { fontSize: 25, fontWeight: '700', color: '#111827', textAlign: 'right', marginRight: 10 },
 
   cardShadowOuter: {
     width: CARD_W, borderRadius: 16, backgroundColor: '#FFFFFF',
@@ -392,54 +472,34 @@ const styles = StyleSheet.create({
 
   note: { fontSize: 12, color: '#6C737F', textAlign: 'right', marginTop: 4 },
 
-  // Lang picker
   langRow: { marginBottom: scale(12) },
   langOptions: { flexDirection: 'row', gap: 8, justifyContent: 'flex-end', marginTop: 8 },
   langChip: {
-    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: '#D1D5DB',
-    backgroundColor: '#FFF',
+    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1,
+    borderColor: '#D1D5DB', backgroundColor: '#FFF',
   },
   langChipSelected: { backgroundColor: '#007AC2' },
   langChipText: { fontSize: 13, color: '#111827' },
   langChipTextSelected: { color: '#FFF', fontWeight: '700' },
 
-  // Dependents stat
   statBox: { alignItems: 'center', paddingVertical: 8 },
   statLabel: { fontSize: 13, color: '#6C737F', marginBottom: 6 },
   statValue: { fontSize: 28, fontWeight: '800', color: '#111827', marginBottom: 4 },
   statHint: { fontSize: 12, color: '#6C737F' },
 
-  // Button
-  primaryBtn: {
-    backgroundColor: '#007AC2', borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 8
-  },
+  primaryBtn: { backgroundColor: '#007AC2', borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 8 },
   primaryBtnText: { color: '#FFF', fontWeight: '700', fontSize: 15 },
 
-  // NEW: code card styles
-  codeCard: {
-    borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, padding: 12, backgroundColor: '#fff', marginTop: 8
-  },
+  // code card
+  codeCard: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, padding: 12, backgroundColor: '#fff', marginTop: 8 },
   codeValue: { textAlign: 'center', fontSize: 22, fontWeight: '800', letterSpacing: 2, color: '#0F2644' },
   codeExpire: { textAlign: 'center', marginTop: 6, color: '#6C737F', fontSize: 12 },
-  codeActions: {
-    marginTop: 12, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between'
-  },
+  codeActions: { marginTop: 12, flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between' },
   ghostBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#E6EDF5',
-    backgroundColor: '#fff',
-    flexDirection: 'row', alignItems: 'center', gap: 8
+    paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1,
+    borderColor: '#E6EDF5', backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', gap: 8
   },
   ghostTxt: { fontSize: 14, fontWeight: '700', color: '#0F2644' },
-  toolbarBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: '#007AC2',
-    flexDirection: 'row', alignItems: 'center', gap: 8
-  },
+  toolbarBtn: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: '#007AC2', flexDirection: 'row', alignItems: 'center', gap: 8 },
   toolbarTxt: { fontSize: 14, fontWeight: '800', color: '#fff' },
 });

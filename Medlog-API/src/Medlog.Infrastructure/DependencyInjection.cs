@@ -10,6 +10,7 @@ using Medlog.Domain.Abstractions.Services;
 using Medlog.Infrastructure.Interactions;
 using Medlog.Infrastructure.Auth;
 using Medlog.Infrastructure.Dependents;
+using Medlog.Infrastructure.Storage;
 
 // If you're using Npgsql's built-in naming conventions:
 // using Npgsql.EntityFrameworkCore.PostgreSQL.NamingConventions;
@@ -43,6 +44,9 @@ services.AddDbContext<MedlogDbContext>((sp, opt) =>
     services.AddScoped<ISubjectAccessService, SubjectAccessService>();
     services.AddScoped<IDependentsService, DependentsService>();
     services.AddScoped<ISubjectLinkCodeRepository, SubjectLinkCodeRepository>();
+    services.AddScoped<ISubjectReadRepository, SubjectReadRepository>();
+    services.AddScoped<ISubjectReadService, SubjectReadService>();
+    services.AddHttpClient<SupabaseStorage>();
 
 
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
