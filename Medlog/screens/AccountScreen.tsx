@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, Dimensions, ScrollView,
-  TouchableOpacity, Image, Switch, I18nManager, Alert, Vibration, Share
+  TouchableOpacity, Image, Switch, I18nManager, Alert, Vibration, Share, Modal, ActivityIndicator
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -11,11 +11,22 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
 
 import { useUser } from '../contexts/UserContext';
 import { createLinkCode } from '../services/dependents';
-import { createAvatarUploadUrl, setAvatarPath, getAvatarViewUrl } from '../services/avatars';
+import { createAvatarUploadUrl, uploadAvatarFile, setAvatarPath, getAvatarViewUrl } from '../services/avatars';
 import { getSelfSubject } from '../services/subjects';
+import { api } from "../services/api";
+
+const pickImagesOnly =
+  // New API (SDK 51+): array of MediaType enums
+  (ImagePicker as any).MediaType
+    ? { mediaTypes: [(ImagePicker as any).MediaType.Images] }
+    // Old API (your current types): single MediaTypeOptions enum
+    : {
+        mediaTypes: ImagePicker.MediaTypeOptions.Images
+      };
 
 const { width } = Dimensions.get('window');
 const BASE = 375;
@@ -23,6 +34,9 @@ const scale = (n: number) => (width / BASE) * n;
 
 const STORAGE_KEY = 'account_health_basics'; // {heightCm, weightKg, bloodType}
 type Basics = { heightCm?: number; weightKg?: number; bloodType?: string };
+
+const SIZE_CHOICES = [256, 512, 1024] as const;
+type TargetSize = (typeof SIZE_CHOICES)[number];
 
 export default function AccountScreen() {
   // ---- user display name ----
@@ -48,29 +62,29 @@ export default function AccountScreen() {
     })();
   }, []);
 
-  // ---- avatar ----
+  // ---- avatar (signed view URL) ----
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
-  useEffect(() => {
-    (async () => {
-      if (!selfSubjectId) return;
-      try {
-        const { url } = await getAvatarViewUrl(selfSubjectId);
-        setAvatarUrl(url); // 200 → signed URL
-      } catch {
-        setAvatarUrl(null); // 404 → no avatar
-      }
-    })();
-  }, [selfSubjectId]);
+const refreshAvatar = React.useCallback(async () => {
+  if (!selfSubjectId) return;
+  try {
+    const { url } = await getAvatarViewUrl(selfSubjectId);
+    setAvatarUrl(`${url}${url.includes('?') ? '&' : '?'}cb=${Date.now()}`);
+  } catch {
+    setAvatarUrl(null);
+  }
+}, [selfSubjectId]);
 
-  const handleChangePhoto = async () => {
+useEffect(() => { refreshAvatar(); }, [refreshAvatar]);
+
+  // ---- PICK / PREVIEW / RESIZE / UPLOAD ----
+  const [previewUri, setPreviewUri] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [targetSize, setTargetSize] = useState<TargetSize>(512);
+  const [uploadBusy, setUploadBusy] = useState(false);
+
+  async function choosePhoto() {
     try {
-      if (!selfSubjectId) {
-        if (selfLoading) return; // still loading
-        Alert.alert('خطأ', 'لا يمكن تحديد الملف الشخصي.');
-        return;
-      }
-
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
         Alert.alert('الإذن مطلوب', 'اسمح بالوصول للصور لاختيار صورة شخصية.');
@@ -78,70 +92,106 @@ export default function AccountScreen() {
       }
 
       const picked = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        quality: 0.9,
+        ...pickImagesOnly,
+        quality: 1,                                    // keep quality, we’ll resize
+        allowsEditing: true,                           // system crop UI
+        aspect: [1, 1],                                // square
       });
+
       if (picked.canceled || !picked.assets?.length) return;
 
-      const asset = picked.assets[0];
-      const fileUri = asset.uri;
-      const fileName = (asset.fileName ?? 'avatar.jpg').replace(/\s+/g, '_');
-      const contentType = asset.mimeType ?? 'image/jpeg';
+      setPreviewUri(picked.assets[0].uri);
+      setTargetSize(512);
+      setModalOpen(true);
+    } catch (e: any) {
+      console.error(e);
+      Alert.alert('خطأ', e?.message ?? 'تعذر اختيار الصورة.');
+    }
+  }
 
-      // 1) ask backend for signed upload URL
+  async function confirmUpload() {
+    if (!previewUri) return;
+    if (!selfSubjectId) {
+      if (selfLoading) return;
+      Alert.alert('خطأ', 'لا يمكن تحديد الملف الشخصي.');
+      return;
+    }
+
+    try {
+      setUploadBusy(true);
+
+      // 1) Resize/crop to chosen size (square)
+      const manipulated = await ImageManipulator.manipulateAsync(
+        previewUri,
+        [{ resize: { width: targetSize, height: targetSize } }],
+        { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG }
+      );
+
+      // 2) Prepare file data
+      const fileUri = manipulated.uri;
+      const contentType = 'image/jpeg';
+      const fileName = `avatar_${targetSize}.jpg`;
+
+      // 3) Ask backend for upload URL
       const { uploadUrl, path } = await createAvatarUploadUrl(selfSubjectId, fileName);
 
-      // 2) upload to storage (PUT)
-      const file = await fetch(fileUri);
-      const blob = await file.blob();
-      const putRes = await fetch(uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': contentType },
-        body: blob,
-      });
-      if (!putRes.ok) throw new Error(`Upload failed: ${putRes.status}`);
+      // 4) Upload bytes (use fetch for absolute URLs; helper handles both)
+          await uploadAvatarFile(uploadUrl, fileUri, contentType);
 
-      // 3) persist avatar path in profile
-      await setAvatarPath(selfSubjectId, path);
+    // 5) Persist storage path on the profile
+    await setAvatarPath(selfSubjectId, path);
 
-      // 4) get a fresh signed view url
-      const { url } = await getAvatarViewUrl(selfSubjectId);
-      setAvatarUrl(url);
-      Alert.alert('تم', 'تم تحديث صورتك الشخصية.');
-    } catch (e: any) {
-      console.error(e);
-      Alert.alert('خطأ', e?.message ?? 'تعذر تحديث الصورة.');
-    }
-  };
+    // 6) Refresh signed view URL (cache-bust)
+    await refreshAvatar();
 
-  const handleRemovePhoto = async () => {
-    try {
-      if (!selfSubjectId) {
-        if (selfLoading) return;
-        Alert.alert('خطأ', 'لا يمكن تحديد الملف الشخصي.');
-        return;
-      }
-      await setAvatarPath(selfSubjectId, null); // remove
-      setAvatarUrl(null);
-      Alert.alert('تم', 'تم حذف صورتك الشخصية.');
-    } catch (e: any) {
-      console.error(e);
-      Alert.alert('خطأ', e?.message ?? 'تعذر حذف الصورة.');
-    }
-  };
+    setModalOpen(false);
+    setPreviewUri(null);
+    Alert.alert('تم', 'تم تحديث صورتك الشخصية.');
+  } catch (e: any) {
+    console.error(e);
+    Alert.alert('خطأ', e?.message ?? 'تعذر رفع الصورة.');
+  } finally {
+    setUploadBusy(false);
+  }
+}
 
-  const onPressAvatar = () => {
+  function handleRemovePhoto() {
+    Alert.alert(
+      'تأكيد',
+      'إزالة الصورة الشخصية؟',
+      [
+        { text: 'إلغاء', style: 'cancel' },
+        {
+          text: 'إزالة',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              if (!selfSubjectId) return;
+              await setAvatarPath(selfSubjectId, null);
+              setAvatarUrl(null);
+              Alert.alert('تم', 'تم حذف صورتك الشخصية.');
+            } catch (e: any) {
+              console.error(e);
+              Alert.alert('خطأ', e?.message ?? 'تعذر حذف الصورة.');
+            }
+          }
+        }
+      ]
+    );
+  }
+
+  function onPressAvatar() {
     Alert.alert(
       'الصورة الشخصية',
       'اختر إجراءًا',
       [
-        { text: 'تغيير الصورة', onPress: handleChangePhoto },
+        { text: 'تغيير الصورة', onPress: choosePhoto },
         { text: 'إزالة الصورة', onPress: handleRemovePhoto, style: 'destructive' },
         { text: 'إلغاء', style: 'cancel' },
       ],
       { cancelable: true }
     );
-  };
+  }
 
   // ---- basics (health) from local storage (read-only here) ----
   const [basics, setBasics] = useState<Basics | null>(null);
@@ -221,6 +271,7 @@ export default function AccountScreen() {
         message: `رمز ربط التابع: ${linkCode}\n${expiresAt ? `ينتهي: ${new Date(expiresAt).toLocaleString()}` : ''}`,
       });
     } catch {}
+
   };
 
   return (
@@ -241,6 +292,10 @@ export default function AccountScreen() {
             <Image
               source={avatarUrl ? { uri: avatarUrl } : require('../assets/images/avatar.png')}
               style={styles.avatar}
+              onError={(e) => {
+                console.log('Avatar <Image> error:', e.nativeEvent?.error);
+                setAvatarUrl(null);
+              }}
             />
           </TouchableOpacity>
           <View style={{ flex: 1, alignItems: 'flex-end' }}>
@@ -331,6 +386,31 @@ export default function AccountScreen() {
           <Row label="إصدار التطبيق" value="v1.0.0" last />
         </Section>
       </ScrollView>
+
+      {/* ---- PREVIEW / SIZE MODAL ---- */}
+      <Modal visible={modalOpen} transparent animationType="slide" onRequestClose={() => !uploadBusy && setModalOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>معاينة الصورة</Text>
+
+            {previewUri ? (
+              <Image source={{ uri: previewUri }} style={styles.previewImage} resizeMode="cover" />
+            ) : (
+              <View style={[styles.previewImage, { alignItems: 'center', justifyContent: 'center' }]}>
+                <Text>لا توجد صورة</Text>
+              </View>
+            )}
+            <View style={styles.modalActions}>
+              <TouchableOpacity onPress={() => !uploadBusy && setModalOpen(false)} style={styles.ghostBtn} disabled={uploadBusy}>
+                <Text style={styles.ghostTxt}>إلغاء</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={confirmUpload} style={styles.toolbarBtn} disabled={uploadBusy}>
+                {uploadBusy ? <ActivityIndicator color="#fff" /> : <Text style={styles.toolbarTxt}>تأكيد ورفع</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -446,7 +526,7 @@ const styles = StyleSheet.create({
   iconBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
 
   profileRow: { flexDirection: 'row', alignItems: 'center', marginBottom: scale(16) },
-  avatar: { width: 54, height: 54, borderRadius: 27, borderWidth: 2, borderColor: '#fff', marginRight: scale(12) },
+  avatar: { width: 54, height: 54, borderRadius: 27, borderWidth: 2, borderColor: '#fff', marginRight: scale(12), backgroundColor: '#EEE' },
   name: { fontSize: 25, fontWeight: '700', color: '#111827', textAlign: 'right', marginRight: 10 },
 
   cardShadowOuter: {
@@ -502,4 +582,17 @@ const styles = StyleSheet.create({
   ghostTxt: { fontSize: 14, fontWeight: '700', color: '#0F2644' },
   toolbarBtn: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: '#007AC2', flexDirection: 'row', alignItems: 'center', gap: 8 },
   toolbarTxt: { fontSize: 14, fontWeight: '800', color: '#fff' },
+
+  // modal
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center', padding: 16 },
+  modalCard: { width: '100%', borderRadius: 16, backgroundColor: '#fff', padding: 16 },
+  modalTitle: { fontSize: 18, fontWeight: '800', color: '#0F2644', textAlign: 'center', marginBottom: 10 },
+  previewImage: { width: '100%', aspectRatio: 1, borderRadius: 12, backgroundColor: '#EEE' },
+  modalSubtitle: { marginTop: 12, fontSize: 14, color: '#111827', textAlign: 'right' },
+  sizeRow: { marginTop: 8, flexDirection: 'row-reverse', gap: 8 },
+  sizeChip: { borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: '#fff' },
+  sizeChipOn: { backgroundColor: '#007AC2', borderColor: '#007AC2' },
+  sizeChipTxt: { color: '#111827' },
+  sizeChipTxtOn: { color: '#fff', fontWeight: '700' },
+  modalActions: { marginTop: 14, flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' },
 });

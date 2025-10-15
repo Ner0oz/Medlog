@@ -45,39 +45,71 @@ public sealed class AvatarsController : ControllerBase
     }
 
     // STEP 1: client asks for an upload URL (we return our own proxy URL)
-    [HttpPost("upload-url")]
-    public async Task<IActionResult> CreateUploadUrl([FromBody] CreateUploadUrlRequest body, CancellationToken ct)
-    {
-        if (body is null) return BadRequest();
-        if (!await _access.CanEditAsync(body.SubjectId, _current.UserId, ct))
-            return Forbid();
+[HttpPost("upload-url")]
+public async Task<IActionResult> CreateUploadUrl([FromBody] CreateUploadUrlRequest body, CancellationToken ct)
+{
+    if (body is null) return BadRequest();
+    if (!await _access.CanEditAsync(body.SubjectId, _current.UserId, ct))
+        return Forbid();
 
-        var safeName = Path.GetFileName(string.IsNullOrWhiteSpace(body.FileName) ? "avatar.jpg" : body.FileName);
-        var objectPath = $"{body.SubjectId}/{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{safeName}";
+    var safeName = Path.GetFileName(string.IsNullOrWhiteSpace(body.FileName) ? "avatar.jpg" : body.FileName);
+    var objectPath = $"{body.SubjectId}/{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{safeName}";
 
-        // Return a PUT url to our proxy (so the app can upload without secrets)
-        var uploadUrl = Url.ActionLink(
-            action: nameof(UploadProxy),
-            controller: "Avatars",
-            values: new { subjectId = body.SubjectId, path = objectPath },
-            protocol: Request.Scheme);
+    // IMPORTANT: return a relative path WITHOUT /api/v1
+// inside CreateUploadUrl
+var uploadPathRel = Url.Action(
+    action: nameof(UploadProxy),
+    controller: "Avatars",
+    values: new { subjectId = body.SubjectId, path = objectPath }
+);
 
-        // match what your FE expects: { uploadUrl, path }
-        return Ok(new { uploadUrl, path = objectPath });
-    }
+var absolute = $"{Request.Scheme}://{Request.Host}{uploadPathRel}";
+return Ok(new { uploadUrl = absolute, path = objectPath });
+
+}
+
 
     // STEP 1.5: the proxy endpoint the client PUTs the file to
     // PUT /api/v1/avatars/upload?subjectId=...&path=...
-    [HttpPut("upload")]
-    public async Task<IActionResult> UploadProxy([FromQuery] Guid subjectId, [FromQuery] string path, CancellationToken ct)
-    {
-        if (subjectId == Guid.Empty || string.IsNullOrWhiteSpace(path)) return BadRequest();
-        if (!await _access.CanEditAsync(subjectId, _current.UserId, ct)) return Forbid();
+// AvatarsController.cs
 
-        var contentType = Request.ContentType ?? "application/octet-stream";
-        await _storage.UploadAsync("avatars", path, Request.Body, contentType, upsert: true, ct);
-        return NoContent();
-    }
+[HttpPut("upload")]
+[DisableRequestSizeLimit]                              // allow large bodies
+[RequestFormLimits(MultipartBodyLengthLimit = long.MaxValue)]
+public async Task<IActionResult> UploadProxy(
+    [FromQuery] Guid subjectId,
+    [FromQuery] string path,
+    CancellationToken ct)
+{
+    // 1) authorize
+    if (!await _access.CanEditAsync(subjectId, _current.UserId, ct))
+        return Forbid();
+
+    if (string.IsNullOrWhiteSpace(path))
+        return BadRequest(new { error = "path is required" });
+
+    // 2) read the entire body into a seekable stream
+    await using var ms = new MemoryStream();
+    await Request.Body.CopyToAsync(ms, ct);
+    ms.Position = 0;
+
+    // 3) content type (fallback if RN/Expo omits it)
+    var contentType = Request.ContentType ?? "application/octet-stream";
+
+    // 4) upload to Supabase (note parameter order!)
+    await _storage.UploadAsync(
+        bucket: Bucket,
+        objectPath: path,
+        data: ms,
+        contentType: contentType,
+        upsert: true,
+        ct: ct
+    );
+
+    return NoContent();
+}
+
+
 
     // STEP 2: persist the storage path on the owner’s profile
     [HttpPatch("{subjectId:guid}")]

@@ -50,9 +50,8 @@ public sealed class SignupHandler : IRequestHandler<Signup, AuthResponseWithProf
         var passwordHash = _hasher.Hash(req.Password);
         var user = new User(email, passwordHash);
 
-        var dobUtc = new DateTime(req.Dob.Year, req.Dob.Month, req.Dob.Day, 0, 0, 0, DateTimeKind.Utc);
         var profile = new UserProfile(user.Id);
-        profile.Update(req.FirstName, req.LastName, dobUtc, NormalizePhone(req.Phone));
+        profile.Update(req.FirstName, req.LastName, req.Dob, NormalizePhone(req.Phone));
 
         // NEW: pre-generate a Subject.Id in code
         var subjectId = Guid.NewGuid();

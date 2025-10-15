@@ -1,5 +1,7 @@
 // Medlog.Infrastructure/Storage/SupabaseStorage.cs
 using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 
 namespace Medlog.Infrastructure.Storage;
@@ -17,35 +19,122 @@ public sealed class SupabaseStorage
         _http = http;
     }
 
-    public async Task UploadAsync(string bucket, string objectPath, Stream content, string contentType, bool upsert, CancellationToken ct)
+    public async Task UploadAsync(
+        string bucket,
+        string objectPath,
+        Stream data,
+        string contentType,
+        bool upsert,
+        CancellationToken ct)
     {
-        using var req = new HttpRequestMessage(
-            HttpMethod.Post,
-            $"{_url}/storage/v1/object/{bucket}/{Uri.EscapeDataString(objectPath)}");
+        // PUT https://<supabase-url>/storage/v1/object/<bucket>/<objectPath>
+        var endpoint = $"{_url}/storage/v1/object/{bucket}/{Uri.EscapeDataString(objectPath)}";
 
-        req.Headers.Add("apikey", _serviceKey);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _serviceKey);
-        if (upsert) req.Headers.Add("x-upsert", "true");
+        using var req = new HttpRequestMessage(HttpMethod.Put, endpoint)
+        {
+            Content = new StreamContent(data)
+        };
+        req.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _serviceKey);
+        if (upsert) req.Headers.TryAddWithoutValidation("x-upsert", "true");
 
-        req.Content = new StreamContent(content);
-        req.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
-
-        using var res = await _http.SendAsync(req, ct);
+        using var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!res.IsSuccessStatusCode)
         {
             var body = await res.Content.ReadAsStringAsync(ct);
-            throw new InvalidOperationException($"Supabase upload failed: {(int)res.StatusCode} {res.ReasonPhrase} - {body}");
+            throw new InvalidOperationException($"Supabase upload failed: {(int)res.StatusCode} {res.ReasonPhrase} {body}");
         }
     }
 
-    public Task<string> CreateSignedViewUrlAsync(string bucket, string objectPath, int expiresInSeconds, CancellationToken ct)
+public async Task<string> CreateSignedViewUrlAsync(
+    string bucket,
+    string objectPath,
+    int expiresInSeconds,
+    CancellationToken ct)
+{
+    // Encode each segment so slashes stay as path separators
+    static string EncodePath(string p)
+        => string.Join("/", p.Split('/', StringSplitOptions.RemoveEmptyEntries)
+                             .Select(Uri.EscapeDataString));
+
+    var encodedPath = EncodePath(objectPath);
+    var endpoint = $"{_url}/storage/v1/object/sign/{bucket}/{encodedPath}";
+
+    var payload = new { expiresIn = expiresInSeconds };
+
+    using var req = new HttpRequestMessage(HttpMethod.Post, endpoint)
     {
-        // For private buckets, generate via signed-URL RPC or expose via service. If you already
-        // have this implemented elsewhere, keep that. Minimal placeholder returning a public-style URL:
-        // Prefer: call Supabase signed-url endpoint if you wired the GoTrue/Storage admin client.
-        var url = $"{_url}/storage/v1/object/{bucket}/{Uri.EscapeDataString(objectPath)}";
-        return Task.FromResult(url);
+        Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+    };
+    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _serviceKey);
+
+    using var resp = await _http.SendAsync(req, ct);
+    var raw = await resp.Content.ReadAsStringAsync(ct);
+
+    if (!resp.IsSuccessStatusCode)
+    {
+        // Surface storage error message from Supabase
+        throw new InvalidOperationException(
+            $"Sign request failed ({(int)resp.StatusCode}): {raw}");
     }
+
+    // The response may be:
+    // - { "signedUrl": "/object/sign/avatars/...?...token=..." }
+    // - { "signedURL": "/object/sign/avatars/...?...token=..." } (legacy casing)
+    // - "<relative-or-absolute-url>" (string body)
+    // - { "message": "...error..." } (edge cases)
+    string? signedPart = null;
+
+    try
+    {
+        using var doc = JsonDocument.Parse(raw);
+
+        if (doc.RootElement.ValueKind == JsonValueKind.Object)
+        {
+            if (doc.RootElement.TryGetProperty("signedUrl", out var su) &&
+                su.ValueKind == JsonValueKind.String)
+                signedPart = su.GetString();
+
+            else if (doc.RootElement.TryGetProperty("signedURL", out var su2) &&
+                     su2.ValueKind == JsonValueKind.String)
+                signedPart = su2.GetString();
+
+            else if (doc.RootElement.TryGetProperty("url", out var su3) &&
+                     su3.ValueKind == JsonValueKind.String)
+                signedPart = su3.GetString();
+
+            else if (doc.RootElement.TryGetProperty("message", out var msg))
+                throw new InvalidOperationException($"Sign response error: {msg.GetString()}");
+        }
+        else if (doc.RootElement.ValueKind == JsonValueKind.String)
+        {
+            signedPart = doc.RootElement.GetString();
+        }
+    }
+    catch (JsonException)
+    {
+        // Body wasn’t JSON, maybe it’s a plain string URL already
+        if (raw.StartsWith("http", StringComparison.OrdinalIgnoreCase) ||
+            raw.StartsWith("/object/sign/", StringComparison.OrdinalIgnoreCase))
+        {
+            signedPart = raw.Trim();
+        }
+    }
+
+    if (string.IsNullOrWhiteSpace(signedPart))
+    {
+        // Help yourself with a log line in server console
+        Console.WriteLine($"[SupabaseStorage] Unexpected sign response: {raw}");
+        throw new KeyNotFoundException("signed URL not found in Supabase response.");
+    }
+
+    // If Supabase returned a relative path, prefix it; if absolute, return as-is
+    if (signedPart.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+        return signedPart;
+
+    // expected form: /object/sign/avatars/...?...token=...
+    return $"{_url}/storage/v1{(signedPart.StartsWith("/") ? "" : "/")}{signedPart}";
+}
 
     // Kept for compatibility with your controller call site – return an object with properties 
     // UploadUrl and ObjectPath (deconstruction-safe if you want to use `var res = ...; var uploadUrl = res.UploadUrl;`).

@@ -46,27 +46,29 @@ public sealed class UserProfileRepository : IUserProfileRepository
         await _db.SaveChangesAsync(ct);
     }
 
-     public async Task UpsertAvatarUrlAsync(Guid userId, string? avatarUrl, CancellationToken ct)
+// Infrastructure/Repositories/UserProfileRepository.cs
+    public async Task UpsertAvatarUrlAsync(Guid userId, string? avatarUrl, CancellationToken ct)
     {
-        var row = await _db.UserProfiles.FirstOrDefaultAsync(p => p.UserId == userId, ct);
-        if (row is null)
-        {
-            row = new UserProfile(userId);
-            // set via internal setter or constructor; if immutable in domain, expose a method:
-            // row.SetAvatarUrl(avatarUrl);
-            typeof(UserProfile).GetProperty(nameof(UserProfile.AvatarUrl))!
-                .SetValue(row, avatarUrl);
+        var profile = await _db.UserProfiles.SingleOrDefaultAsync(p => p.UserId == userId, ct);
 
-            await _db.UserProfiles.AddAsync(row, ct);
+        if (profile is null)
+        {
+            profile = new UserProfile(userId);
+            profile.SetAvatar(avatarUrl);
+            _db.UserProfiles.Add(profile);
         }
         else
         {
-            typeof(UserProfile).GetProperty(nameof(UserProfile.AvatarUrl))!
-                .SetValue(row, avatarUrl);
-            _db.UserProfiles.Update(row);
+            profile.SetAvatar(avatarUrl);
+
+            // mark only the fields we changed
+            var entry = _db.Entry(profile);
+            entry.Property(p => p.AvatarUrl).IsModified = true;
+            entry.Property(p => p.UpdatedAt).IsModified = true;
         }
 
         await _db.SaveChangesAsync(ct);
     }
+
 
 }
