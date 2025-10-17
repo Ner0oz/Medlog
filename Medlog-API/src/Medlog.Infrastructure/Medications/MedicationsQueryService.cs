@@ -15,15 +15,17 @@ public sealed class MedicationsQueryService
         string Dosage,
         DateOnly? StartDate,
         DateOnly? EndDate,
-        bool Active);
+        bool Active
+    );
 
     public async Task<(IReadOnlyList<MedicationRow> Current, IReadOnlyList<MedicationRow> Completed)>
         GetSummaryAsync(Guid subjectId, DateOnly today, CancellationToken ct)
     {
+        // نجيب عناصر الأدوية المرتبطة بالـ subject
         var q =
             from si in _db.ScheduleItems.AsNoTracking()
-            join s in _db.Schedules.AsNoTracking() on si.ScheduleId equals s.Id
-            join m in _db.Medications.AsNoTracking() on si.MedicationId equals m.Id
+            join s  in _db.Schedules.AsNoTracking()    on si.ScheduleId   equals s.Id
+            join m  in _db.Medications.AsNoTracking()  on si.MedicationId equals m.Id
             where s.SubjectId == subjectId
             select new MedicationRow(
                 si.Id,
@@ -37,15 +39,20 @@ public sealed class MedicationsQueryService
 
         var list = await q.ToListAsync(ct);
 
-        bool IsCurrent(MedicationRow r)
-            => r.Active
-               && (r.StartDate is null || r.StartDate.Value <= today)
-               && (r.EndDate   is null || r.EndDate.Value   >= today);
+        // الحالي: فعّال ولم ينته بعد (أو بدون تاريخ نهاية) وبدأ (أو بدون تاريخ بداية)
+        var current = list
+            .Where(r =>
+                r.Active &&
+                (!r.StartDate.HasValue || r.StartDate.Value <= today) &&
+                (!r.EndDate.HasValue   || r.EndDate.Value   >= today)
+            )
+            .ToList();
 
-        var current   = list.Where(IsCurrent).ToList();
-        var completed = list.Except(current).ToList();
+        // المنتهي: له تاريخ نهاية أقل من اليوم
+        var completed = list
+            .Where(r => r.EndDate.HasValue && r.EndDate.Value < today)
+            .ToList();
 
         return (current, completed);
     }
 }
-

@@ -11,11 +11,17 @@ public sealed class MedicationsController : ControllerBase
     private readonly MedicationsQueryService _svc;
     public MedicationsController(MedicationsQueryService svc) => _svc = svc;
 
+    // ===================== DTOs =====================
+
+    public sealed record GetBySubjectRequest(Guid SubjectId);
+
+    public sealed record GetMedicationsRequest(Guid SubjectId, string? Status);
+
     public sealed record MedicationItemDto(
-        Guid ScheduleItemId,
-        Guid MedicationId,
-        string Name,
-        string Dosage,
+        Guid      ScheduleItemId,
+        Guid      MedicationId,
+        string    Name,
+        string    Dosage,
         DateOnly? StartDate,
         DateOnly? EndDate
     );
@@ -25,12 +31,24 @@ public sealed class MedicationsController : ControllerBase
         List<MedicationItemDto> Completed
     );
 
-    // GET /api/v1/subjects/{subjectId}/medications/summary
-    [HttpGet("subjects/{subjectId:guid}/medications/summary")]
-    public async Task<ActionResult<MedicationSummaryDto>> GetSummary(Guid subjectId, CancellationToken ct)
+    // ===================== Endpoints =====================
+
+    /// <summary>
+    /// إرجاع ملخص الأدوية (الحالية + المنتهية) للـsubject المحدد.
+    /// </summary>
+    /// <remarks>
+    /// Body:
+    /// {
+    ///   "subjectId": "GUID"
+    /// }
+    /// </remarks>
+    [HttpPost("subjects/medications/summary")]
+    public async Task<ActionResult<MedicationSummaryDto>> GetSummary(
+        [FromBody] GetBySubjectRequest body,
+        CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var (cur, comp) = await _svc.GetSummaryAsync(subjectId, today, ct);
+        var (cur, comp) = await _svc.GetSummaryAsync(body.SubjectId, today, ct);
 
         var dto = new MedicationSummaryDto(
             cur.Select(r => new MedicationItemDto(r.ScheduleItemId, r.MedicationId, r.Name, r.Dosage, r.StartDate, r.EndDate)).ToList(),
@@ -40,21 +58,34 @@ public sealed class MedicationsController : ControllerBase
         return Ok(dto);
     }
 
-    // GET /api/v1/subjects/{subjectId}/medications?status=current|completed
-    [HttpGet("subjects/{subjectId:guid}/medications")]
-    public async Task<ActionResult<List<MedicationItemDto>>> GetByStatus(Guid subjectId, [FromQuery] string status, CancellationToken ct)
+    /// <summary>
+    /// إرجاع قائمة مسطّحة من الأدوية للـsubject (current أو completed عبر الـstatus).
+    /// </summary>
+    /// <remarks>
+    /// Body:
+    /// {
+    ///   "subjectId": "GUID",
+    ///   "status": "current" | "completed"   // اختياري، الافتراضي current
+    /// }
+    /// </remarks>
+    [HttpPost("subjects/medications")]
+    public async Task<ActionResult<List<MedicationItemDto>>> GetByStatus(
+        [FromBody] GetMedicationsRequest body,
+        CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var (cur, comp) = await _svc.GetSummaryAsync(subjectId, today, ct);
+        var (cur, comp) = await _svc.GetSummaryAsync(body.SubjectId, today, ct);
 
-        var pick = status?.ToLowerInvariant() switch
+        var pick = body.Status?.ToLowerInvariant() switch
         {
-            "current"   => cur,
             "completed" => comp,
-            _ => cur
+            _            => cur // default: current
         };
 
-        var list = pick.Select(r => new MedicationItemDto(r.ScheduleItemId, r.MedicationId, r.Name, r.Dosage, r.StartDate, r.EndDate)).ToList();
+        var list = pick
+            .Select(r => new MedicationItemDto(r.ScheduleItemId, r.MedicationId, r.Name, r.Dosage, r.StartDate, r.EndDate))
+            .ToList();
+
         return Ok(list);
     }
 }
