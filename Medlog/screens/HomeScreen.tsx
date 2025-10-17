@@ -19,6 +19,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useUser } from "../contexts/UserContext";
 import { bootstrapAuthHeader } from "../services/auth";
 import { getProfile } from "../services/profile";
+import { cacheAvatarFromApi, getLocalAvatarUri } from '../services/avatarCache';
+import { getSelfSubject } from '../services/subjects';
 
 // 🖼️ Assets
 const AVATAR = require("../assets/images/avatar.png");
@@ -44,6 +46,8 @@ type Member = {
 export default function HomeScreen() {
   const router = useRouter();
   const { user, setUser } = useUser() as { user: any; setUser: (u: any) => void };
+  const [selfAvatarUri, setSelfAvatarUri] = useState<string | null>(null);
+
 
   const [lang] = useState<"en" | "ar">(getInitialLang());
   useEffect(() => {
@@ -70,6 +74,22 @@ export default function HomeScreen() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+  (async () => {
+    try {
+      const self = await getSelfSubject(); // { id }
+      if (!self?.id) return;
+      // prefer local, otherwise fetch once
+      let uri = await getLocalAvatarUri(self.id);
+      if (!uri) uri = await cacheAvatarFromApi(self.id);
+      setSelfAvatarUri(uri);
+    } catch (e) {
+      // ignore
+    }
+  })();
+}, []);
+
 
   const isRTL = lang === "ar";
   const [takenIds, setTakenIds] = useState<string[]>([]);
@@ -123,10 +143,7 @@ export default function HomeScreen() {
 
   const displayName = useMemo(() => {
     const first = user?.firstName;
-    const last = user?.lastName;
-    const email = user?.email;
-    if (first || last) return [first, last].filter(Boolean).join(" ");
-    if (email) return String(email).split("@")[0];
+    if (first) return [first];
     return lang === "ar" ? "ضيف" : "Guest";
   }, [user, lang]);
 
@@ -149,7 +166,10 @@ export default function HomeScreen() {
               { flexDirection: isRTL ? "row-reverse" : "row" },
             ]}
           >
-            <Image source={AVATAR} style={styles.profileImage} />
+            <Image
+  source={selfAvatarUri ? { uri: selfAvatarUri } : AVATAR}
+  style={styles.profileImage}
+/>
             <View style={{ marginStart: isRTL ? 0 : 10, marginEnd: isRTL ? 10 : 0 }}>
               <Text style={styles.welcomeText}>
                 {t("welcome_name", { name: displayName })}

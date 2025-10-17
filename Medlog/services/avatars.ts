@@ -1,0 +1,42 @@
+// services/avatars.ts
+import { api } from './api';
+import { uploadAsync as uploadAsyncLegacy } from 'expo-file-system/legacy';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as FileSystem from 'expo-file-system';
+import { toAbsoluteUrl } from './http';
+
+export async function createAvatarUploadUrl(subjectId: string, fileName: string) {
+  const { data } = await api.post('/avatars/upload-url', { subjectId, fileName });
+  return data as { uploadUrl: string; path: string };
+}
+
+export async function uploadAvatarFile(uploadUrl: string, fileUri: string, contentType: string) {
+  const token = await AsyncStorage.getItem('auth_token');
+
+  const abs = toAbsoluteUrl(uploadUrl);
+
+  const uploadType: any =
+    (FileSystem as any).FileSystemUploadType?.BINARY_CONTENT ?? 0;
+
+  const res = await uploadAsyncLegacy(abs, fileUri, {
+    httpMethod: 'PUT',
+    headers: {
+      'Content-Type': contentType,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    uploadType,
+  });
+
+  if (res.status < 200 || res.status >= 300) {
+    throw new Error(`Upload failed: ${res.status} ${res.body ?? ''}`);
+  }
+}
+
+export async function setAvatarPath(subjectId: string, path: string | null) {
+  await api.patch(`/avatars/${subjectId}`, { path });
+}
+
+export async function getAvatarViewUrl(subjectId: string) {
+  const { data } = await api.get(`/avatars/${subjectId}/url`);
+  return data as { url: string }; // may be absolute or relative
+}

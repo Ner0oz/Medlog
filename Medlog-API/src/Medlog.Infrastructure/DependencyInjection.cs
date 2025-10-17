@@ -14,36 +14,52 @@ using Medlog.Infrastructure.Medications;
 using Medlog.Infrastructure.Schedules;
 using Npgsql;                         // <-- مهم
 using Medlog.Domain.Entities;        // <-- لالتقاط DoseStatus
+using Medlog.Infrastructure.Dependents;
+using Medlog.Infrastructure.Storage;
+
+// If you're using Npgsql's built-in naming conventions:
+// using Npgsql.EntityFrameworkCore.PostgreSQL.NamingConventions;
+// If you're using EFCore.NamingConventions package, no extra using needed.
 
 namespace Medlog.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration config)
-    {
-        services.AddScoped<RlsConnectionInterceptor>();
+public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration config)
+{
+// was: services.AddSingleton<RlsConnectionInterceptor>();
+services.AddScoped<RlsConnectionInterceptor>(); // <- Scoped or Transient
 
-        // ✅ سجّل enum مرة واحدة قبل AddDbContext
-        // يعمل مع نسخ Npgsql الأقدم (بدون DataSourceBuilder)
-        // NpgsqlConnection.GlobalTypeMapper.MapEnum<DoseStatus>("dose_status");
+services.AddDbContext<MedlogDbContext>((sp, opt) =>
+{
+    opt.UseNpgsql(config.GetConnectionString("Default"))
+       .UseSnakeCaseNamingConvention();
 
-        services.AddDbContext<MedlogDbContext>((sp, opt) =>
-        {
-            opt.UseNpgsql(config.GetConnectionString("Default"))
-               .UseSnakeCaseNamingConvention();
+    // DI-aware resolution — safe for scoped interceptor
+    opt.AddInterceptors(sp.GetRequiredService<RlsConnectionInterceptor>());
+});
 
-            opt.AddInterceptors(sp.GetRequiredService<RlsConnectionInterceptor>());
-        });
 
-        services.AddScoped<IInteractionService, InteractionService>();
-        services.AddScoped<IUserRepository, UserRepository>();
-        services.AddScoped<IUserProfileRepository, UserProfileRepository>();
-        services.AddScoped<IUnitOfWork, EfUnitOfWork>();
-        services.AddScoped<MedicationsQueryService>();
+
+    services.AddScoped<IInteractionService, InteractionService>();
+    services.AddScoped<IUserRepository, UserRepository>();
+    services.AddScoped<IUserProfileRepository, UserProfileRepository>();
+    services.AddScoped<IUnitOfWork, EfUnitOfWork>();
+    services.AddScoped<ISubjectMetricsRepository, SubjectMetricsRepository>();
+    services.AddScoped<ISubjectAccessService, SubjectAccessService>();
+    services.AddScoped<IDependentsService, DependentsService>();
+    services.AddScoped<ISubjectLinkCodeRepository, SubjectLinkCodeRepository>();
+    services.AddScoped<ISubjectReadRepository, SubjectReadRepository>();
+    services.AddScoped<ISubjectReadService, SubjectReadService>();
+    services.AddHttpClient<SupabaseStorage>();
+    services.AddScoped<MedicationsQueryService>();
+    services.AddScoped<Medlog.Infrastructure.Schedules.ScheduleService>();
+    services.AddScoped<ScheduleService>();
+
+
         services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
-        services.AddSingleton<ITokenService, TokenService>();
-        services.AddScoped<Medlog.Infrastructure.Schedules.ScheduleService>();
-        services.AddScoped<ScheduleService>();
-        return services;
-    }
+    services.AddSingleton<ITokenService, TokenService>();
+    return services;
+}
+
 }

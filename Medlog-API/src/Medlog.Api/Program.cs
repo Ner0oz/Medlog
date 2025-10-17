@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
-
+using Microsoft.AspNetCore.HttpOverrides;
 using Medlog.Infrastructure;
 using Medlog.Infrastructure.Schedules;
 using Medlog.Domain.Abstractions.Security;
@@ -42,6 +42,16 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 {
     o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
 });
+
+
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+  o.ForwardedHeaders = ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedFor;
+  // If you want to be strict, set KnownProxies/KnownNetworks to ngrok’s upstream,
+  // but usually not required for dev.
+});
+
+
 
 // ── Swagger ───────────────────────────────────────────────────────────────────
 Console.WriteLine("▶ 2. Add Swagger");
@@ -115,6 +125,8 @@ Console.WriteLine("▶ 6. Build app");
 var app = builder.Build();
 
 // ── Exceptions → return nice JSON in DEV ─────────────────────────────────────
+
+// ── Exceptions → map UnauthorizedAccessException to 401 JSON ─────────────────
 Console.WriteLine("▶ 7. Configure middleware");
 app.UseExceptionHandler(cfg =>
 {
@@ -137,10 +149,14 @@ app.UseExceptionHandler(cfg =>
     });
 });
 
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+  ForwardedHeaders = ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedFor
+});
+
 app.UseSwagger();
 app.UseSwaggerUI();
 
-app.UseHttpsRedirection();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
