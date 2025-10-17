@@ -12,12 +12,11 @@ import { useFocusEffect } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
-
 import { useUser } from '../contexts/UserContext';
 import { createLinkCode } from '../services/dependents';
 import { createAvatarUploadUrl, uploadAvatarFile, setAvatarPath, getAvatarViewUrl } from '../services/avatars';
 import { getSelfSubject } from '../services/subjects';
-import { api } from "../services/api";
+import { cacheAvatarFromApi, getLocalAvatarUri, localPathFor, removeLocalAvatar } from '../services/avatarCache'; 
 
 const pickImagesOnly =
   // New API (SDK 51+): array of MediaType enums
@@ -35,8 +34,7 @@ const scale = (n: number) => (width / BASE) * n;
 const STORAGE_KEY = 'account_health_basics'; // {heightCm, weightKg, bloodType}
 type Basics = { heightCm?: number; weightKg?: number; bloodType?: string };
 
-const SIZE_CHOICES = [256, 512, 1024] as const;
-type TargetSize = (typeof SIZE_CHOICES)[number];
+type TargetSize = 512;
 
 export default function AccountScreen() {
   // ---- user display name ----
@@ -65,17 +63,14 @@ export default function AccountScreen() {
   // ---- avatar (signed view URL) ----
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
-const refreshAvatar = React.useCallback(async () => {
-  if (!selfSubjectId) return;
-  try {
-    const { url } = await getAvatarViewUrl(selfSubjectId);
-    setAvatarUrl(`${url}${url.includes('?') ? '&' : '?'}cb=${Date.now()}`);
-  } catch {
-    setAvatarUrl(null);
-  }
+useEffect(() => {
+  (async () => {
+    if (!selfSubjectId) return;
+    // prefer local cache
+    const local = await getLocalAvatarUri(selfSubjectId);
+    setAvatarUrl(local);
+  })();
 }, [selfSubjectId]);
-
-useEffect(() => { refreshAvatar(); }, [refreshAvatar]);
 
   // ---- PICK / PREVIEW / RESIZE / UPLOAD ----
   const [previewUri, setPreviewUri] = useState<string | null>(null);
@@ -142,7 +137,8 @@ useEffect(() => { refreshAvatar(); }, [refreshAvatar]);
     await setAvatarPath(selfSubjectId, path);
 
     // 6) Refresh signed view URL (cache-bust)
-    await refreshAvatar();
+    const local = await cacheAvatarFromApi(selfSubjectId);
+    setAvatarUrl(local);
 
     setModalOpen(false);
     setPreviewUri(null);
