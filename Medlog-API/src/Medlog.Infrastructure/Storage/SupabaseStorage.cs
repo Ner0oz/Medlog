@@ -148,4 +148,29 @@ public async Task<string> CreateSignedViewUrlAsync(
     }
 
     public readonly record struct UploadUrlResult(string UploadUrl, string ObjectPath);
+
+    public async Task DeleteAsync(
+    string bucket,
+    string objectPath,
+    CancellationToken ct)
+{
+    // Encode each path segment so slashes stay as separators
+    static string EncodePath(string p)
+        => string.Join("/", p.Split('/', StringSplitOptions.RemoveEmptyEntries)
+                             .Select(Uri.EscapeDataString));
+
+    var encodedPath = EncodePath(objectPath);
+    var endpoint = $"{_url}/storage/v1/object/{bucket}/{encodedPath}";
+
+    using var req = new HttpRequestMessage(HttpMethod.Delete, endpoint);
+    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _serviceKey);
+
+    using var res = await _http.SendAsync(req, ct);
+    if (!res.IsSuccessStatusCode)
+    {
+        var body = await res.Content.ReadAsStringAsync(ct);
+        throw new InvalidOperationException(
+            $"Supabase delete failed: {(int)res.StatusCode} {res.ReasonPhrase} {body}");
+    }
+}
 }

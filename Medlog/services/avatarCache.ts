@@ -1,9 +1,8 @@
-// services/avatarCache.ts
+// services/avatarCache.ts  (add/adjust)
 import * as FileSystem from 'expo-file-system';
-import { downloadAsync, getInfoAsync, makeDirectoryAsync, deleteAsync, readAsStringAsync, EncodingType } from 'expo-file-system/legacy';
+import { downloadAsync, getInfoAsync, makeDirectoryAsync, deleteAsync } from 'expo-file-system/legacy';
 import { getAvatarViewUrl } from './avatars';
 import { toAbsoluteUrl } from './http';
-import { Platform } from 'react-native';
 
 const DOC = (FileSystem as any).documentDirectory ?? (FileSystem as any).cacheDirectory ?? null;
 const FS_AVAILABLE = !!DOC && typeof DOC === 'string';
@@ -12,53 +11,87 @@ const AV_DIR = FS_AVAILABLE ? `${DOC}avatars` : null;
 async function ensureDir() {
   if (!FS_AVAILABLE || !AV_DIR) return;
   const info = await getInfoAsync(AV_DIR);
-  if (!info.exists) await makeDirectoryAsync(AV_DIR, { intermediates: true });
-}
-
-function guard<T>(val: T | null): asserts val is T {
-  if (val == null) throw new Error('FileSystem not available in this environment');
+  if (!info.exists) {
+    console.log('[AVATAR] mkdir', AV_DIR);
+    await makeDirectoryAsync(AV_DIR, { intermediates: true });
+  }
 }
 
 export function localPathFor(subjectId: string) {
-  guard(AV_DIR);
+  if (!AV_DIR) throw new Error('FS not available');
   return `${AV_DIR}/${subjectId}.jpg`;
 }
 
+/** Returns local file:// if exists, else null */
 export async function getLocalAvatarUri(subjectId: string): Promise<string | null> {
-  if (!FS_AVAILABLE) return null;
-  const p = localPathFor(subjectId);
-  const info = await getInfoAsync(p);
-  return info.exists ? p : null;
+  if (!FS_AVAILABLE) {
+    console.log('[AVATAR] FS not available; skip local check');
+    return null;
+  }
+  try {
+    const p = localPathFor(subjectId);
+    const info = await getInfoAsync(p);
+    console.log('[AVATAR] check local', { p, exists: info.exists});
+    return info.exists ? p : null;
+  } catch (e) {
+    console.log('[AVATAR] getLocalAvatarUri error', e);
+    return null;
+  }
 }
 
-export async function removeLocalAvatar(subjectId: string): Promise<void> {
-  if (!FS_AVAILABLE) return;
-  try { await deleteAsync(localPathFor(subjectId), { idempotent: true }); } catch {}
+export async function removeLocalAvatar(subjectId: string): Promise<boolean> {
+  // if your file has FS_AVAILABLE guard:
+  const DOC = (FileSystem as any).documentDirectory ?? (FileSystem as any).cacheDirectory ?? null;
+  const fsAvailable = !!DOC && typeof DOC === 'string';
+  if (!fsAvailable) return false;
+
+  try {
+    const path = localPathFor(subjectId); // e.g. <doc>/avatars/<id>.jpg
+    const info = await getInfoAsync(path);
+    if (!info.exists) return false;
+
+    await deleteAsync(path, { idempotent: true });
+    return true;
+  } catch (e) {
+    // optional: console.log('[AVATAR] removeLocalAvatar error', e);
+    return false;
+  }
 }
 
 const inflight: Record<string, Promise<string | null> | undefined> = {};
 
+/** Download the latest avatar; returns local file:// or null */
 export async function cacheAvatarFromApi(subjectId: string): Promise<string | null> {
-  if (!FS_AVAILABLE) return null; // gracefully skip on web
   if (!inflight[subjectId]) {
     inflight[subjectId] = (async () => {
-      await ensureDir();
       try {
+        // Always fetch a signed URL so you can see the API hit
         const { url } = await getAvatarViewUrl(subjectId);
-        const abs = toAbsoluteUrl(url);
+        const abs = toAbsoluteUrl ? toAbsoluteUrl(url) : url;
+        console.log('[AVATAR] signed url', subjectId, abs);
+
+        if (!FS_AVAILABLE) {
+          console.log('[AVATAR] FS not available; cannot cache to disk');
+          return null; // (You can also cache this remote URL in AsyncStorage if you want)
+        }
+
+        await ensureDir();
         const to = localPathFor(subjectId);
+        console.log('[AVATAR] downloading →', to);
+
         await downloadAsync(abs, to);
 
         const info = await getInfoAsync(to);
-        if (!info.exists || (info.size ?? 0) < 800) return null;
+        console.log('[AVATAR] after download', { to, exists: info.exists});
 
-        // cheap JPEG header check
-        try {
-          const head = await readAsStringAsync(to, { encoding: EncodingType.Base64 });
-          if (!head?.startsWith?.('/9')) return null; // /9 == 0xFFD8
-        } catch {}
+        // size guard: keep it conservative (200 bytes) + we can tighten later
+        if (!info.exists || (info.size ?? 0) < 200) {
+          console.log('[AVATAR] file too small or missing; treat as failed');
+          return null;
+        }
         return to;
-      } catch {
+      } catch (e) {
+        console.log('[AVATAR] cacheAvatarFromApi error', e);
         return null;
       } finally {
         delete inflight[subjectId];
@@ -66,14 +99,4 @@ export async function cacheAvatarFromApi(subjectId: string): Promise<string | nu
     })();
   }
   return inflight[subjectId]!;
-}
-
-export async function cacheMany(subjectIds: string[]): Promise<Record<string, string | null>> {
-  if (!FS_AVAILABLE) return Object.fromEntries(subjectIds.map(id => [id, null]));
-  await ensureDir();
-  const out: Record<string, string | null> = {};
-  for (const id of subjectIds) {
-    out[id] = (await getLocalAvatarUri(id)) ?? (await cacheAvatarFromApi(id));
-  }
-  return out;
 }

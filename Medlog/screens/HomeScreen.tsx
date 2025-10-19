@@ -19,8 +19,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useUser } from "../contexts/UserContext";
 import { bootstrapAuthHeader } from "../services/auth";
 import { getProfile } from "../services/profile";
-import { cacheAvatarFromApi, getLocalAvatarUri } from '../services/avatarCache';
-import { getSelfSubject } from '../services/subjects';
+import { useAvatarCache } from '../init/AvatarBootGate';
+
 
 // 🖼️ Assets
 const AVATAR = require("../assets/images/avatar.png");
@@ -46,8 +46,7 @@ type Member = {
 export default function HomeScreen() {
   const router = useRouter();
   const { user, setUser } = useUser() as { user: any; setUser: (u: any) => void };
-  const [selfAvatarUri, setSelfAvatarUri] = useState<string | null>(null);
-
+  const { selfLocalUri } = useAvatarCache();
 
   const [lang] = useState<"en" | "ar">(getInitialLang());
   useEffect(() => {
@@ -75,20 +74,6 @@ export default function HomeScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-  (async () => {
-    try {
-      const self = await getSelfSubject(); // { id }
-      if (!self?.id) return;
-      // prefer local, otherwise fetch once
-      let uri = await getLocalAvatarUri(self.id);
-      if (!uri) uri = await cacheAvatarFromApi(self.id);
-      setSelfAvatarUri(uri);
-    } catch (e) {
-      // ignore
-    }
-  })();
-}, []);
 
 
   const isRTL = lang === "ar";
@@ -167,7 +152,7 @@ export default function HomeScreen() {
             ]}
           >
             <Image
-  source={selfAvatarUri ? { uri: selfAvatarUri } : AVATAR}
+  source={selfLocalUri ? { uri: selfLocalUri } : AVATAR}
   style={styles.profileImage}
 />
             <View style={{ marginStart: isRTL ? 0 : 10, marginEnd: isRTL ? 10 : 0 }}>

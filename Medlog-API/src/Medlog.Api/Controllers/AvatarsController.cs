@@ -109,6 +109,36 @@ public async Task<IActionResult> UploadProxy(
     return NoContent();
 }
 
+[HttpDelete("{subjectId:guid}")]
+public async Task<IActionResult> Clear(Guid subjectId, CancellationToken ct)
+{
+    if (!await _access.CanEditAsync(subjectId, _current.UserId, ct))
+        return Forbid();
+
+    var ownerUserId = await _subjects.GetOwnerUserIdAsync(subjectId, ct);
+    if (ownerUserId is null)
+        return NotFound(new { error = "Subject not found" });
+
+    // read current stored path (may be null/empty)
+    var currentPath = await _subjects.GetAvatarPathBySubjectIdAsync(subjectId, ct);
+
+    // Clear DB value first (your repository should accept null to clear)
+    await _profiles.UpsertAvatarUrlAsync(ownerUserId.Value, null, ct);
+
+    // try to delete the blob (non-fatal if it fails)
+    if (!string.IsNullOrWhiteSpace(currentPath))
+    {
+        try { await _storage.DeleteAsync("avatars", currentPath!, ct); }
+        catch (Exception ex)
+        {
+            // optional: log and continue (don't block UX on storage cleanup)
+            Console.WriteLine($"[AvatarsController] Delete storage failed: {ex.Message}");
+        }
+    }
+
+    return NoContent();
+}
+
 
 
     // STEP 2: persist the storage path on the owner’s profile

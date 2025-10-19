@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { getSelfSubject } from '../../services/subjects';
 import { cacheAvatarFromApi, getLocalAvatarUri } from '../../services/avatarCache';
+import { getAvatarViewUrl } from '../../services/avatars';
 
 // TODO: replace with your real dependents fetch that returns [{subjectId: string}, ...]
 async function listDependents(): Promise<string[]> {
@@ -19,10 +20,19 @@ export function useAvatarBoot() {
       try {
         const self = await getSelfSubject();
         if (self?.id) {
-          // try local first
-          let uri = await getLocalAvatarUri(self.id);
-          if (!uri) uri = await cacheAvatarFromApi(self.id);
-          setSelfLocalUri(uri ?? null);
+  let uri = await getLocalAvatarUri(self.id);
+  if (!uri) {
+    // try cache-to-disk
+    uri = await cacheAvatarFromApi(self.id);
+    if (!uri) {
+      // 🔹 fallback: show remote https URL (no caching)
+      try {
+        const { url } = await getAvatarViewUrl(self.id);
+        uri = (url); // if you have the helper; otherwise just use url
+      } catch {}
+    }
+  }
+  setSelfLocalUri(uri ?? null);
         }
         // dependents
         const ids = await listDependents();

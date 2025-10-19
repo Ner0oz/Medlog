@@ -2,7 +2,6 @@
 using Medlog.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Npgsql.EntityFrameworkCore.PostgreSQL; // ✅
-using Medlog.Domain.Entities;
 using Microsoft.EntityFrameworkCore.Internal; // <-- make sure this is here
 
 namespace Medlog.Infrastructure.Persistence;

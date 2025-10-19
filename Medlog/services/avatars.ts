@@ -12,7 +12,6 @@ export async function createAvatarUploadUrl(subjectId: string, fileName: string)
 
 export async function uploadAvatarFile(uploadUrl: string, fileUri: string, contentType: string) {
   const token = await AsyncStorage.getItem('auth_token');
-
   const abs = toAbsoluteUrl(uploadUrl);
 
   const uploadType: any =
@@ -33,7 +32,15 @@ export async function uploadAvatarFile(uploadUrl: string, fileUri: string, conte
 }
 
 export async function setAvatarPath(subjectId: string, path: string | null) {
-  await api.patch(`/avatars/${subjectId}`, { path });
+  const body = { path: path ?? '' };
+  const { data } = await api.patch(`/avatars/${subjectId}`, body, {
+    headers: { 'Content-Type': 'application/json' },
+  });
+  return data;
+}
+
+export async function clearAvatarPath(subjectId: string): Promise<void> {
+    await api.delete(`/avatars/${subjectId}`);
 }
 
 export async function getAvatarViewUrl(subjectId: string) {

@@ -13,8 +13,8 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useUser } from '../contexts/UserContext';
-import { cacheAvatarFromApi, getLocalAvatarUri } from '../services/avatarCache';
-import { getSelfSubject } from '../services/subjects';
+import { useAvatarCache } from '../init/AvatarBootGate';
+
 
 type IconSpec =
   | { lib: 'Ionicons'; name: React.ComponentProps<typeof Ionicons>['name'] }
@@ -59,21 +59,7 @@ export default function ServicesScreen(): JSX.Element {
   const router = useRouter();
   const { user } = useUser() || { user: null };
 
-  const [selfAvatarUri, setSelfAvatarUri] = useState<string | null>(null);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const self = await getSelfSubject(); // -> { id: string }
-        if (!self?.id) return;
-        let uri = await getLocalAvatarUri(self.id);
-        if (!uri) uri = await cacheAvatarFromApi(self.id);
-        setSelfAvatarUri(uri);
-      } catch {
-        // ignore; keep fallback
-      }
-    })();
-  }, []);
+  const { selfLocalUri } = useAvatarCache();
 
   const displayName = useMemo(() => {
     const first = (user as any)?.firstName as string | undefined;
@@ -110,7 +96,7 @@ export default function ServicesScreen(): JSX.Element {
 
   return (
     <View style={styles.screen}>
-      <TopBar name={displayName} avatarUri={selfAvatarUri} onSupportPress={() => {}} />
+      <TopBar name={displayName} avatarUri={selfLocalUri} onSupportPress={() => {}} />
       <View style={styles.bottomCircleBig} />
       <View style={styles.bottomCircleSmall} />
 

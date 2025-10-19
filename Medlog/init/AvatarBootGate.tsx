@@ -1,30 +1,58 @@
-// app/init/AvatarBootGate.tsx
+// src/init/AvatarBootGate.tsx
 import React from 'react';
-import { ActivityIndicator, View } from 'react-native';
 import { useAvatarBoot } from '../app/init/useAvatarBoot';
+import { cacheAvatarFromApi, getLocalAvatarUri, removeLocalAvatar } from '../services/avatarCache';
+import { getSelfSubject } from '../services/subjects';
+import { getAvatarViewUrl } from '../services/avatars';
+import { toAbsoluteUrl } from '../services/http';
 
-// Optional: export the cached URIs via context for easy consumption
-const AvatarCacheContext = React.createContext<{
+type Ctx = {
+  ready: boolean;
   selfLocalUri: string | null;
   dependentUris: Record<string, string | null>;
-}>({ selfLocalUri: null, dependentUris: {} });
+  refreshSelf: () => Promise<void>;
+  clearSelf: () => Promise<void>;
+};
+
+export const AvatarCacheContext = React.createContext<Ctx>({
+  ready: false, selfLocalUri: null, dependentUris: {},
+  refreshSelf: async () => {},
+  clearSelf: async () => {},
+});
 
 export const useAvatarCache = () => React.useContext(AvatarCacheContext);
 
 export default function AvatarBootGate({ children }: { children: React.ReactNode }) {
-  const { ready, selfLocalUri, dependentUris } = useAvatarBoot();
+  const [state, setState] = React.useState<{ready:boolean; selfLocalUri:string|null; dependentUris:Record<string,string|null>}>({ready:false,selfLocalUri:null,dependentUris:{}});
+  const boot = useAvatarBoot(); // your existing hook (fills once on app open)
 
-  if (!ready) {
-    // Simple splash/loader while we warm the cache
-    return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F4F7F9' }}>
-        <ActivityIndicator size="large" />
-      </View>
-    );
-  }
+  React.useEffect(() => {
+    setState({ ready: boot.ready, selfLocalUri: boot.selfLocalUri, dependentUris: boot.dependentUris });
+  }, [boot.ready, boot.selfLocalUri, boot.dependentUris]);
+
+  const refreshSelf = React.useCallback(async () => {
+    const self = await getSelfSubject();
+    if (!self?.id) return;
+    // try local (if upload has finished, cacheAvatarFromApi will have re-written the file)
+    let uri = await getLocalAvatarUri(self.id);
+    if (!uri) uri = await cacheAvatarFromApi(self.id);
+    if (!uri) {
+      try {
+        const { url } = await getAvatarViewUrl(self.id);
+        uri = toAbsoluteUrl ? toAbsoluteUrl(url) : url; // remote fallback
+      } catch {}
+    }
+    setState(s => ({ ...s, selfLocalUri: uri ?? null }));
+  }, []);
+
+  const clearSelf = React.useCallback(async () => {
+    const self = await getSelfSubject();
+    if (self?.id) await removeLocalAvatar(self.id);
+    setState(s => ({ ...s, selfLocalUri: null }));
+  }, []);
 
   return (
-    <AvatarCacheContext.Provider value={{ selfLocalUri, dependentUris }}>
+    <AvatarCacheContext.Provider value={{ ...state, refreshSelf, clearSelf }}>
       {children}
     </AvatarCacheContext.Provider>
   );

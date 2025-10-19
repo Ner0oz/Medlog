@@ -14,9 +14,10 @@ import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { useUser } from '../contexts/UserContext';
 import { createLinkCode } from '../services/dependents';
-import { createAvatarUploadUrl, uploadAvatarFile, setAvatarPath, getAvatarViewUrl } from '../services/avatars';
-import { getSelfSubject } from '../services/subjects';
-import { cacheAvatarFromApi, getLocalAvatarUri, localPathFor, removeLocalAvatar } from '../services/avatarCache'; 
+import { createAvatarUploadUrl, uploadAvatarFile, setAvatarPath, clearAvatarPath } from '../services/avatars';
+import { removeLocalAvatar } from '../services/avatarCache';
+import { useAvatarCache } from '../init/AvatarBootGate'; 
+import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
 
 const pickImagesOnly =
   // New API (SDK 51+): array of MediaType enums
@@ -48,29 +49,21 @@ export default function AccountScreen() {
   const [selfLoading, setSelfLoading] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
       try {
-        const res = await getSelfSubject(); // -> { id: "<guid>" }
-        setSelfSubjectId(res.id ?? null);
-      } catch {
-        setSelfSubjectId(null);
+        setSelfLoading(true);
+        const id = await getSelfSubjectIdCached();   // ← cached across mounts
+        if (!cancelled) setSelfSubjectId(id);
       } finally {
-        setSelfLoading(false);
+        if (!cancelled) setSelfLoading(false);
       }
     })();
+    return () => { cancelled = true; };
   }, []);
 
   // ---- avatar (signed view URL) ----
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-
-useEffect(() => {
-  (async () => {
-    if (!selfSubjectId) return;
-    // prefer local cache
-    const local = await getLocalAvatarUri(selfSubjectId);
-    setAvatarUrl(local);
-  })();
-}, [selfSubjectId]);
+  const { selfLocalUri, refreshSelf, clearSelf } = useAvatarCache();
 
   // ---- PICK / PREVIEW / RESIZE / UPLOAD ----
   const [previewUri, setPreviewUri] = useState<string | null>(null);
@@ -137,9 +130,7 @@ useEffect(() => {
     await setAvatarPath(selfSubjectId, path);
 
     // 6) Refresh signed view URL (cache-bust)
-    const local = await cacheAvatarFromApi(selfSubjectId);
-    setAvatarUrl(local);
-
+    await refreshSelf();      // <-- re-cache & update context once
     setModalOpen(false);
     setPreviewUri(null);
     Alert.alert('تم', 'تم تحديث صورتك الشخصية.');
@@ -163,8 +154,9 @@ useEffect(() => {
           onPress: async () => {
             try {
               if (!selfSubjectId) return;
-              await setAvatarPath(selfSubjectId, null);
-              setAvatarUrl(null);
+              await clearAvatarPath(selfSubjectId);   // server
+              await removeLocalAvatar(selfSubjectId); // local file
+              await clearSelf();   
               Alert.alert('تم', 'تم حذف صورتك الشخصية.');
             } catch (e: any) {
               console.error(e);
@@ -286,13 +278,14 @@ useEffect(() => {
         <View style={styles.profileRow}>
           <TouchableOpacity onPress={onPressAvatar} activeOpacity={0.9}>
             <Image
-              source={avatarUrl ? { uri: avatarUrl } : require('../assets/images/avatar.png')}
-              style={styles.avatar}
-              onError={(e) => {
-                console.log('Avatar <Image> error:', e.nativeEvent?.error);
-                setAvatarUrl(null);
-              }}
-            />
+  source={selfLocalUri ? { uri: selfLocalUri } : require('../assets/images/avatar.png')}
+  style={styles.avatar}
+  onError={(e) => {
+    console.log('Avatar <Image> error:', e.nativeEvent?.error);
+    // optional: fallback to placeholder
+    // no need to clear cache here; keep UI as-is
+  }}
+/>
           </TouchableOpacity>
           <View style={{ flex: 1, alignItems: 'flex-end' }}>
             <Text style={styles.name}>{displayName}</Text>
