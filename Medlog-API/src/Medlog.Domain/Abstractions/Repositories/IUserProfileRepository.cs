@@ -11,5 +11,5 @@ public interface IUserProfileRepository
     // NEW: avatar helpers
     Task<string?> GetAvatarPathByUserIdAsync(Guid userId, CancellationToken ct);
     Task SetAvatarPathByUserIdAsync(Guid userId, string path, CancellationToken ct);
-    Task UpsertAvatarUrlAsync(Guid userId, string path, CancellationToken ct);
+    Task UpsertAvatarUrlAsync(Guid userId, string? path, CancellationToken ct);
 }

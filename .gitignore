@@ -63,6 +63,8 @@ Thumbs.db
 
 # API URL
 api.local.js
+# Local API override
+src/services/api.local.js
 
 app-example
 

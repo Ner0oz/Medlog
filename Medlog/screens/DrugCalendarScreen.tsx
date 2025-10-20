@@ -21,10 +21,10 @@ import DateTimePicker, {
 } from '@react-native-community/datetimepicker';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
 import TopBar from '../components/TopBar';
-import { createQuickSchedule } from '../services/schedules';
 import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
+// ✅ استخدم مسار نسبي للخدمة
+import { createQuickSchedule } from '../services/schedules';
 
 const { width } = Dimensions.get('window');
 const guidelineBaseWidth = 375;
@@ -70,7 +70,7 @@ function formatTime24(date: Date) { // HH:mm for API
   return `${hh}:${mm}`;
 }
 
-export default function DrugCalendarScreen() {
+export default function DrugCalendarScreen({ route }: any) {
   const router = useRouter();
 
   // اليوم الحقيقي (بداية اليوم)
@@ -108,18 +108,9 @@ export default function DrugCalendarScreen() {
     else setSelectedRange(d.getTime() < s.getTime() ? [d, s] : [s, d]);
   };
 
-  // ← → تنقّل شهري فقط
   const goPrevMonth = () => setAnchor(a => new Date(a.getFullYear(), a.getMonth()-1, 1));
   const goNextMonth = () => setAnchor(a => new Date(a.getFullYear(), a.getMonth()+1, 1));
   const setMonthIndex = (mIndex: number) => setAnchor(new Date(anchor.getFullYear(), mIndex, 1));
-
-  const titleForSelected = React.useMemo(() => {
-    const [s, e] = selectedRange;
-    const fmt = (d: Date) => `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
-    if (!s) return 'Select a date range';
-    if (s && e) return `${fmt(s)} - ${fmt(e)}`;
-    return `${fmt(s)} - Select end date`;
-  }, [selectedRange]);
 
   const selectedRangeLabel = React.useMemo(() => {
     const [s, e] = selectedRange;
@@ -132,7 +123,7 @@ export default function DrugCalendarScreen() {
   const years = React.useMemo(() => Array.from({ length: 12 }, (_, i) => yearBlockStart + i), [yearBlockStart]);
   const onTitlePress = () => { setYearBlockStart(anchor.getFullYear() - 6); setShowYearPicker(v => !v); };
 
-  // الإدخال والحفظ
+  // ===== الإدخال =====
   const [drugName, setDrugName] = React.useState('');
   const [dosage, setDosage] = React.useState('');            // ✅ الجرعة (إلزامي)
   const [instructions, setInstructions] = React.useState(''); // اختياري
@@ -538,7 +529,6 @@ export default function DrugCalendarScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#fff' },
 
-  // ===== Modal Styles =====
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.25)',
