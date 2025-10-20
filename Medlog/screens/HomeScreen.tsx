@@ -13,7 +13,6 @@ import {
   Platform,
   StatusBar,
   RefreshControl,
-  Alert,
 } from "react-native";
 import { getInitialLang, setLocale, t } from "../i18n";
 import { useRouter } from "expo-router";
@@ -26,10 +25,6 @@ import { fetchDependents, CANON_TO_REL, type DependentRow } from "../services/de
 import { cacheMany } from "../services/avatarCache";
 import { getDependentsCached } from "../services/dependentsCache";
 
-// 🧩 خدمات الـ API
-import { getReminders, type RemindersResponse } from "../services/subjects";
-import { getSelfSubjectIdCached } from "../services/selfSubjectIdCache";
-import { updateDoseStatus } from "../services/schedules";
 
 // 🖼️ Assets
 const AVATAR = require("../assets/images/avatar.png");
@@ -38,24 +33,15 @@ const PILL = require("../assets/images/pill.png");
 const SYRUP = require("../assets/images/syrup.png");
 const NEEDLE = require("../assets/images/needle.png");
 
-// ===== Types for UI mapping =====
-type Member = {
-  id: string;
-  nameKey: "my_account" | "my_son" | "my_daughter" | "grandfather" | "uncle";
-  img: any;
-};
-
-type ReminderUI = {
-  id: string;         // doseId
-  title: string;      // medication.name
-  subtitle: string;   // dosage / instructions
-  icon: any;          // pick an icon (simple mapping)
-  time: string;       // formatted time
-  status: "pending" | "taken" | "missed" | "skipped";
 type DepItem = DependentRow & { localUri: string | null };
 type Chip = { id: string; name: string; localUri: string | null; relationLabel?: string };
 
-
+type Reminder = {
+  id: string;
+  title: string;
+  subtitle: string;
+  icon: any;
+  time: string;
 };
 
 export default function HomeScreen() {
@@ -70,7 +56,7 @@ export default function HomeScreen() {
     setLocale(lang);
   }, [lang]);
 
-  // ====== bootstrap auth+profile ======
+  // ensure token+profile available on first mount
   useEffect(() => {
     (async () => {
       const token = await AsyncStorage.getItem("auth_token");
@@ -134,148 +120,35 @@ const onRefresh = useCallback(async () => {
 
 
   const isRTL = lang === "ar";
+  const [takenIds, setTakenIds] = useState<string[]>([]);
 
-  // ====== Reminders state ======
-  const [items, setItems] = useState<ReminderUI[]>([]);
-  const [loading, setLoading] = useState(false);
-
-  // ====== Family strip (static) ======
-  const familyMembers: Member[] = useMemo(
+  const reminders: Reminder[] = useMemo(
     () => [
-      { id: "self", nameKey: "my_account", img: AVATAR },
-      { id: "son", nameKey: "my_son", img: AVATAR },
-      { id: "daughter", nameKey: "my_daughter", img: AVATAR },
-      { id: "grandpa", nameKey: "grandfather", img: AVATAR },
-      { id: "uncle", nameKey: "uncle", img: AVATAR },
+      {
+        id: "1",
+        title: lang === "ar" ? "فيتامين ب" : "Vitamin B",
+        subtitle: lang === "ar" ? "أقراص (50 مجم)" : "Tablets (50 mg)",
+        icon: PILL,
+        time: lang === "ar" ? "٨:٠٠ صباحًا" : "8:00 AM",
+      },
+      {
+        id: "2",
+        title: "Sorolin",
+        subtitle: lang === "ar" ? "شراب (10 مل)" : "Syrup (10 ml)",
+        icon: SYRUP,
+        time: lang === "ar" ? "٩:٣٠ صباحًا" : "9:30 AM",
+      },
+      {
+        id: "3",
+        title: "Deklofenac",
+        subtitle: lang === "ar" ? "إبرة (75 مجم/3 مل)" : "Needle (75 mg/3 ml)",
+        icon: NEEDLE,
+        time: lang === "ar" ? "١٠:٠٠ صباحًا" : "10:00 AM",
+      },
     ],
-    []
+    [lang]
   );
 
-  // ====== helpers ======
-  const todayYmd = () => {
-    const d = new Date();
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  };
-
-  // plannedAtLocal ممكن يجي بصيغة "yyyy-MM-dd HH:mm"
-  const formatToLocaleTime = (source: string) => {
-    // حاول نفهمها كـ "YYYY-MM-DD HH:mm"
-    const m = source.match(
-      /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/
-    );
-    let date: Date | null = null;
-    if (m) {
-      const [_, y, mo, d, hh, mm] = m;
-      date = new Date(
-        Number(y),
-        Number(mo) - 1,
-        Number(d),
-        Number(hh),
-        Number(mm),
-        0,
-        0
-      );
-    } else {
-      // fallback: ISO string
-      const tryIso = new Date(source);
-      if (!isNaN(tryIso as any)) date = tryIso;
-    }
-    if (!date) return source;
-
-    if (lang === "ar") {
-      // 12h Arabic like "٨:٠٠ صباحًا"
-      let h = date.getHours();
-      const m = String(date.getMinutes()).padStart(2, "0");
-      const ap = h < 12 ? "صباحًا" : "مساءً";
-      h = h % 12;
-      if (h === 0) h = 12;
-      // Arabic digits
-      const toAr = (s: string) =>
-        s
-          .replace(/0/g, "٠")
-          .replace(/1/g, "١")
-          .replace(/2/g, "٢")
-          .replace(/3/g, "٣")
-          .replace(/4/g, "٤")
-          .replace(/5/g, "٥")
-          .replace(/6/g, "٦")
-          .replace(/7/g, "٧")
-          .replace(/8/g, "٨")
-          .replace(/9/g, "٩");
-      return `${toAr(String(h))}:${toAr(m)} ${ap}`;
-    } else {
-      return new Intl.DateTimeFormat("en-US", {
-        hour: "numeric",
-        minute: "2-digit",
-        hour12: true,
-      }).format(date);
-    }
-  };
-
-  // اختر أيقونة بسيطة (لو تبغى لاحقًا اربطها بنوع الدواء)
-  const chooseIcon = (name: string, dosage?: string) => {
-    const n = (name || "").toLowerCase();
-    if (n.includes("syrup")) return SYRUP;
-    if (n.includes("needle") || n.includes("injection")) return NEEDLE;
-    if ((dosage || "").toLowerCase().includes("ml")) return SYRUP;
-    if ((dosage || "").toLowerCase().includes("mg")) return PILL;
-    return PILL;
-  };
-
-  // ====== Load Reminders ======
-  const loadReminders = useCallback(async () => {
-    setLoading(true);
-    try {
-      const subjectId = await getSelfSubjectIdCached();
-      if (!subjectId) {
-        setItems([]);
-        setLoading(false);
-        return;
-      }
-      const resp: RemindersResponse = await getReminders({
-        subjectId,
-        date: todayYmd(),
-      });
-
-      const mapped: ReminderUI[] = (resp.reminders || []).map((r) => {
-        const title = r.medication?.name || (lang === "ar" ? "دواء" : "Medication");
-        const sub =
-          r.medication?.dosage?.trim()
-            ? r.medication.dosage.trim()
-            : r.medication?.instructions?.trim()
-            ? r.medication.instructions!.trim()
-            : "";
-
-        return {
-          id: r.doseId,
-          title,
-          subtitle: sub,
-          icon: chooseIcon(title, sub),
-          time: formatToLocaleTime(r.plannedAtLocal || r.plannedAtUtc),
-          status: r.status,
-        };
-      });
-
-      setItems(mapped);
-    } catch (e: any) {
-      console.warn("Failed to load reminders:", e?.message || e);
-      Alert.alert(
-        lang === "ar" ? "خطأ" : "Error",
-        lang === "ar"
-          ? "تعذر تحميل تذكيرات اليوم."
-          : "Failed to load today's reminders."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [lang]);
-
-  useEffect(() => {
-    loadReminders();
-  }, [loadReminders]);
-
-  // ====== Header texts ======
   const formattedDate = useMemo(() => {
     const locale = lang === "ar" ? "ar-SA" : "en-US";
     return new Intl.DateTimeFormat(locale, {
@@ -291,25 +164,9 @@ const onRefresh = useCallback(async () => {
     return lang === "ar" ? "ضيف" : "Guest";
   }, [user, lang]);
 
-  // ====== Take action ======
-  const handleTaken = async (r: ReminderUI) => {
-    if (r.status === "taken") return;
-
-    try {
-      await updateDoseStatus({ id: r.id, status: "taken" });
-      // optimistic UI
-      setItems((prev) =>
-        prev.map((x) => (x.id === r.id ? { ...x, status: "taken" } : x))
-      );
-    } catch (e: any) {
-      console.warn("Failed to mark taken:", e?.message || e);
-      Alert.alert(
-        lang === "ar" ? "خطأ" : "Error",
-        lang === "ar"
-          ? "تعذر تحديث حالة الجرعة."
-          : "Failed to update dose status."
-      );
-    }
+  const handleTaken = (item: Reminder) => {
+    setTakenIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
+    console.log("Marked as taken:", item.title);
   };
 
   return (
@@ -409,126 +266,35 @@ const onRefresh = useCallback(async () => {
               </Text>
             </View>
           </View>
-        </ImageBackground>
 
-        {/* Family Carousel */}
-        <View style={styles.familyStrip}>
-          <FlatList
-            data={familyMembers}
-            keyExtractor={(i) => i.id}
-            horizontal
-            inverted={isRTL}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 16 }}
-            ItemSeparatorComponent={() => <View style={{ width: 14 }} />}
-            renderItem={({ item, index }) => (
-              <View style={styles.familyItem}>
-                <View
-                  style={[
-                    styles.familyAvatarWrap,
-                    index === 0 && styles.familyAvatarActive,
-                  ]}
-                >
-                  <Image source={item.img} style={styles.familyAvatar} />
-                </View>
-                <Text style={styles.familyName} numberOfLines={1}>
-                  {t(item.nameKey)}
-                </Text>
-              </View>
-            )}
-          />
-        </View>
+          {/* Divider */}
+          <View style={styles.rxDivider} />
 
-        {/* Title */}
-        <View
-          style={[
-            styles.sectionHeader,
-            { alignItems: isRTL ? "flex-end" : "flex-start" },
-          ]}
-        >
-          <Text style={styles.sectionTitle}>{t("todays_reminders")}</Text>
-        </View>
+          {/* Bottom row: time + button */}
+          <View style={styles.rxBottomRow}>
+            <Text style={styles.rxTime}>{r.time}</Text>
 
-        {/* Cards */}
-        <ScrollView
-          contentContainerStyle={{
-            paddingHorizontal: 16,
-            paddingBottom: 24,
-            alignItems: "center",
-          }}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl refreshing={loading} onRefresh={loadReminders} />
-          }
-        >
-          {items.map((r, idx) => (
-            <View
-              key={r.id}
-              style={[styles.rxCard, { marginTop: idx === 0 ? 0 : 16 }]}
+            <TouchableOpacity
+              style={[
+                styles.rxTakeBtn,
+                takenIds?.includes?.(r.id) && styles.rxTakeBtnDone,
+              ]}
+              onPress={() => handleTaken(r)}
+              disabled={takenIds?.includes?.(r.id)}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             >
-              {/* Top row: icon + texts */}
-              <View style={styles.rxTopRow}>
-                <View style={styles.rxIconWrap}>
-                  <Image source={r.icon} style={styles.rxIcon} />
-                </View>
-
-                <View
-                  style={[
-                    styles.rxTexts,
-                    { alignItems: isRTL ? "flex-end" : "flex-start" },
-                  ]}
-                >
-                  <Text style={styles.rxTitle} numberOfLines={1}>
-                    {r.title}
-                  </Text>
-                  {!!r.subtitle && (
-                    <Text style={styles.rxSubtitle} numberOfLines={1}>
-                      {r.subtitle}
-                    </Text>
-                  )}
-                </View>
-              </View>
-
-              {/* Divider */}
-              <View style={styles.rxDivider} />
-
-              {/* Bottom row: time + button */}
-              <View style={styles.rxBottomRow}>
-                <Text style={styles.rxTime}>{r.time}</Text>
-
-                <TouchableOpacity
-                  style={[
-                    styles.rxTakeBtn,
-                    (r.status === "taken") && styles.rxTakeBtnDone,
-                  ]}
-                  onPress={() => handleTaken(r)}
-                  disabled={r.status === "taken"}
-                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                >
-                  <Text
-                    style={styles.rxTakeBtnText}
-                    numberOfLines={1}
-                    allowFontScaling={false}
-                  >
-                    {r.status === "taken"
-                      ? lang === "ar"
-                        ? "✓ تم الأخذ"
-                        : "✓ Taken"
-                      : t("taken")}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ))}
-
-          {!loading && items.length === 0 && (
-            <Text style={{ marginTop: 12, color: "#6b7280" }}>
-              {lang === "ar" ? "لا توجد تذكيرات اليوم" : "No reminders for today"}
-            </Text>
-          )}
-        </ScrollView>
-      </View>
-    </SafeAreaView>
+              <Text style={styles.rxTakeBtnText} numberOfLines={1} allowFontScaling={false}>
+                {takenIds?.includes?.(r.id)
+                  ? (lang === "ar" ? "✓ تم الأخذ" : "✓ Taken")
+                  : t("taken")}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ))}
+    </ScrollView>
+  </View>
+</SafeAreaView>
   );
 }
 
