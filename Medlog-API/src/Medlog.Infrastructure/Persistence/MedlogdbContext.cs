@@ -3,6 +3,8 @@ using Medlog.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Npgsql.EntityFrameworkCore.PostgreSQL; // ✅
 using Microsoft.EntityFrameworkCore.Internal; // <-- make sure this is here
+using Medlog.Domain.Enums; // <-- ADD THIS
+
 
 namespace Medlog.Infrastructure.Persistence;
 
@@ -13,14 +15,16 @@ public sealed class MedlogDbContext : DbContext
     // added (no other changes)
     public DbSet<User> Users => Set<User>();
     public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
-    public DbSet<Medication>  Medications  => Set<Medication>();
-    public DbSet<Schedule>    Schedules    => Set<Schedule>();
-    public DbSet<Dose>        Doses        => Set<Dose>();
+    public DbSet<Medication> Medications => Set<Medication>();
+    public DbSet<Schedule> Schedules => Set<Schedule>();
+    public DbSet<Dose> Doses => Set<Dose>();
     public DbSet<SubjectMetrics> SubjectMetrics => Set<SubjectMetrics>();
     public DbSet<SubjectAccess> SubjectAccess => Set<SubjectAccess>();
     public DbSet<SubjectLinkCode> SubjectLinkCodes => Set<SubjectLinkCode>();
     public DbSet<ScheduleItem> ScheduleItems => Set<ScheduleItem>();
-    public DbSet<Subject>     Subjects     => Set<Subject>();
+    public DbSet<Subject> Subjects => Set<Subject>();
+    public DbSet<Vital> Vitals => Set<Vital>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
@@ -50,6 +54,10 @@ public sealed class MedlogDbContext : DbContext
 
         // ✅ أخبر EF أن هناك enum PostgreSQL باسم dose_status
         b.HasPostgresEnum<DoseStatus>("public", "dose_status");
+        
+        // ✅ This tells EF about your NEW enum for Vitals
+        b.HasPostgresEnum<VitalType>("public", "vital_type");
+
 
         b.ApplyConfigurationsFromAssembly(typeof(MedlogDbContext).Assembly);
 
