@@ -183,7 +183,27 @@ export default function DrugCalendarScreen({ route }: any) {
 
   async function saveMed() {
     if (!canSave) {
-      Alert.alert('تنبيه','أدخل اسم الدواء والجرعة، حدِّد فترة، اختر يومًا واحدًا على الأقل، وأضف وقتًا واحدًا على الأقل.');
+      Alert.alert('تنبيه','أدخل اسم الدواء والجرعة، اختر تاريخ البداية، وأضف وقتًا واحدًا على الأقل.');
+      return;
+    }
+    // لا تسمح بتاريخ بداية قبل اليوم m
+    if (s! < today) {
+      Alert.alert('تنبيه','لا يمكنك اختيار تاريخ بداية قبل اليوم الحالي.');
+      return;
+    }
+    if (!e) {
+      Alert.alert('تنبيه','حدد تاريخ النهاية من التقويم.');
+      return;
+    }
+
+    if (useDayFilter && selectedDays.size === 0) {
+      Alert.alert('تنبيه','اختر يومًا واحدًا على الأقل أو أوقف خيار "تحديد الأيام".');
+      return;
+    }
+
+    const subjectId = await getSelfSubjectIdCached();
+    if (!subjectId) {
+      Alert.alert('خطأ','تعذر جلب معرف المريض (subjectId). تأكد من تسجيل الدخول.');
       return;
     }
     const [s, e] = selectedRange;
