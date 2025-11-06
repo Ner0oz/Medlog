@@ -18,6 +18,10 @@ import { createAvatarUploadUrl, uploadAvatarFile, setAvatarPath, clearAvatarPath
 import { removeLocalAvatar } from '../services/avatarCache';
 import { useAvatarCache } from '../init/AvatarBootGate'; 
 import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
+import { logout } from '../services/auth';
+import { clearAllAppData } from '../services/appCache';
+import { getDependentsCached } from '../services/dependentsCache';
+
 
 const pickImagesOnly =
   // New API (SDK 51+): array of MediaType enums
@@ -262,6 +266,58 @@ export default function AccountScreen() {
 
   };
 
+  const [depCount, setDepCount] = useState<number>(0);
+
+useEffect(() => {
+  let cancelled = false;
+  (async () => {
+    try {
+      const rows = await getDependentsCached(false); // read from cache (fast)
+      if (!cancelled) setDepCount(rows.length);
+    } catch {
+      if (!cancelled) setDepCount(0);
+    }
+  })();
+  return () => { cancelled = true; };
+}, []);
+
+
+  function confirmLogout() {
+  Alert.alert(
+    'تأكيد الخروج',
+    'هل تريد تسجيل الخروج ومسح البيانات المؤقتة من هذا الجهاز؟',
+    [
+      { text: 'إلغاء', style: 'cancel' },
+      {
+        text: 'تسجيل الخروج',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            // 1) cancel local scheduled stuff (best effort)
+            try { await Notifications.cancelAllScheduledNotificationsAsync(); } catch {}
+
+            // 2) clear local caches (avatars dir, cached ids, local prefs…)
+            await clearAllAppData();
+
+            // 3) clear avatar context (so UI updates immediately)
+            try { await clearSelf(); } catch {}
+
+            // 4) clear auth (headers + tokens)
+            await logout();
+
+            // 5) go to login and replace history
+            router.replace('/login');
+          } catch (e: any) {
+            console.warn('Logout error', e);
+            Alert.alert('خطأ', 'تعذر إتمام تسجيل الخروج. حاول مرة أخرى.');
+          }
+        }
+      }
+    ]
+  );
+}
+
+
   return (
     <View style={styles.screen}>
       {/* Top Bar */}
@@ -344,12 +400,14 @@ export default function AccountScreen() {
 
         {/* Dependents (placeholder stats) */}
         <Section title="التابعون" icon={<Ionicons name="people-outline" size={18} color="#007AC2" />}>
-          <View style={styles.statBox}>
-            <Text style={styles.statLabel}>عدد التابعين</Text>
-            <Text style={styles.statValue}>2</Text>
-            <Text style={styles.statHint}>آخر تحديث: قبل يومين</Text>
-          </View>
-        </Section>
+  <View style={styles.statBox}>
+    <Text style={styles.statLabel}>عدد التابعين</Text>
+    <Text style={styles.statValue}>{depCount}</Text>
+    {/* Optional: show when last refreshed, or hide this line */}
+    {/* <Text style={styles.statHint}>آخر تحديث: الآن</Text> */}
+  </View>
+</Section>
+
 
         {/* Notifications */}
         <Section title="التذكيرات والتنبيهات" icon={<Ionicons name="notifications-outline" size={18} color="#007AC2" />}>
@@ -371,9 +429,10 @@ export default function AccountScreen() {
 
         {/* Support */}
         <Section title="الدعم والمساعدة" icon={<Ionicons name="help-circle-outline" size={18} color="#007AC2" />}>
-          <LinkRow label="تواصل معنا" onPress={() => router.push('./support')} />
-          <Row label="إصدار التطبيق" value="v1.0.0" last />
-        </Section>
+  <LinkRow label="تواصل معنا" onPress={() => router.push('./support')} />
+  <Row label="إصدار التطبيق" value="v1.0.0" />
+  <LinkRow label="تسجيل الخروج" onPress={confirmLogout} danger last />
+</Section>
       </ScrollView>
 
       {/* ---- PREVIEW / SIZE MODAL ---- */}

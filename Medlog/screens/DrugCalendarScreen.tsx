@@ -12,7 +12,6 @@ import {
   Modal,
   Platform,
   Dimensions,
-  Switch,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import DateTimePicker, {
@@ -21,10 +20,10 @@ import DateTimePicker, {
 } from '@react-native-community/datetimepicker';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
 import TopBar from '../components/TopBar';
+
+// ✅ استخدم مسار نسبي للخدمة
 import { createQuickSchedule } from '../services/schedules';
-import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
 
 const { width } = Dimensions.get('window');
 const guidelineBaseWidth = 375;
@@ -36,26 +35,15 @@ type MedIconName = typeof MED_ICONS[number];
 const MONTHS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
 const WEEK = ['S','M','TU','W','T','F','S'];
 
-// Days of week (English keys required by API)
-const DOW: { key: 'Sun'|'Mon'|'Tue'|'Wed'|'Thu'|'Fri'|'Sat'; label: string }[] = [
-  { key: 'Sun', label: 'Sun/أحد' },
-  { key: 'Mon', label: 'Mon/إث'  },
-  { key: 'Tue', label: 'Tue/ث'  },
-  { key: 'Wed', label: 'Wed/ر'  },
-  { key: 'Thu', label: 'Thu/خ'  },
-  { key: 'Fri', label: 'Fri/ج'  },
-  { key: 'Sat', label: 'Sat/س'  },
-];
+// أيام الأسبوع بصيغة الـ API + لابل عربي
+const DAY_CODES = ['Sat','Sun','Mon','Tue','Wed','Thu','Fri'] as const;
+type DayCode = typeof DAY_CODES[number];
+const DAY_AR: Record<DayCode, string> = { Sat:'س', Sun:'ح', Mon:'ن', Tue:'ث', Wed:'ر', Thu:'خ', Fri:'ج' };
 
 function startOfMonth(d: Date) { return new Date(d.getFullYear(), d.getMonth(), 1); }
 function addDays(d: Date, n: number) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
 function sameDate(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-}
-function ymd(d: Date) { // YYYY-MM-DD
-  const m = String(d.getMonth()+1).padStart(2,'0');
-  const day = String(d.getDate()).padStart(2,'0');
-  return `${d.getFullYear()}-${m}-${day}`;
 }
 function formatTime12(date: Date) {
   let h = date.getHours();
@@ -64,20 +52,24 @@ function formatTime12(date: Date) {
   h = h % 12; if (h===0) h = 12;
   return `${h}:${m} ${ap}`;
 }
-function formatTime24(date: Date) { // HH:mm for API
-  const hh = String(date.getHours()).padStart(2,'0');
-  const mm = String(date.getMinutes()).padStart(2,'0');
+function toHHMM(date: Date) {
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
   return `${hh}:${mm}`;
 }
+function toYMD(d: Date) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth()+1).padStart(2,'0');
+  const day = String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
 
-export default function DrugCalendarScreen() {
+export default function DrugCalendarScreen({ route }: any) {
   const router = useRouter();
 
-  // اليوم الحقيقي (بداية اليوم)
-  const today = React.useMemo(() => {
-    const t = new Date();
-    return new Date(t.getFullYear(), t.getMonth(), t.getDate());
-  }, []);
+  // TODO: خذ الـ subjectId الحقيقي من getSelfSubject أو من الروتر
+  const subjectId: string = route?.params?.subjectId ?? '<SUBJECT-UUID>';
+  const timezone = 'Asia/Riyadh';
 
   // يبدأ على الشهر الحالي
   const [anchor, setAnchor] = React.useState(() => startOfMonth(new Date()));
@@ -99,27 +91,14 @@ export default function DrugCalendarScreen() {
   }, [anchor]);
 
   const onSelectDay = (d: Date) => {
-    // لا تسمح باختيار أيام الماضي
-    const isPast = d < today;
-    if (isPast) return;
-
     const [s, e] = selectedRange;
     if (!s || (s && e)) setSelectedRange([d, null]);
     else setSelectedRange(d.getTime() < s.getTime() ? [d, s] : [s, d]);
   };
 
-  // ← → تنقّل شهري فقط
   const goPrevMonth = () => setAnchor(a => new Date(a.getFullYear(), a.getMonth()-1, 1));
   const goNextMonth = () => setAnchor(a => new Date(a.getFullYear(), a.getMonth()+1, 1));
   const setMonthIndex = (mIndex: number) => setAnchor(new Date(anchor.getFullYear(), mIndex, 1));
-
-  const titleForSelected = React.useMemo(() => {
-    const [s, e] = selectedRange;
-    const fmt = (d: Date) => `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
-    if (!s) return 'Select a date range';
-    if (s && e) return `${fmt(s)} - ${fmt(e)}`;
-    return `${fmt(s)} - Select end date`;
-  }, [selectedRange]);
 
   const selectedRangeLabel = React.useMemo(() => {
     const [s, e] = selectedRange;
@@ -132,27 +111,31 @@ export default function DrugCalendarScreen() {
   const years = React.useMemo(() => Array.from({ length: 12 }, (_, i) => yearBlockStart + i), [yearBlockStart]);
   const onTitlePress = () => { setYearBlockStart(anchor.getFullYear() - 6); setShowYearPicker(v => !v); };
 
-  // الإدخال والحفظ
+  // ===== الإدخال =====
   const [drugName, setDrugName] = React.useState('');
-  const [dosage, setDosage] = React.useState('');            // ✅ الجرعة (إلزامي)
+  const [dosage, setDosage] = React.useState('');          // ✅ نص الجرعة (مطلوب)
+  const [doseCount, setDoseCount] = React.useState(1);     // لعرض عدد الجرعات فقط
   const [instructions, setInstructions] = React.useState(''); // اختياري
-  const [doseCount, setDoseCount] = React.useState(1);
-  const [selectedTimes, setSelectedTimes] = React.useState<Date[]>([]); // نخزّن كـ Date
+
+  // نخزن الوقت بقيمتين: label للعرض و hhmm للـ API
+  type TimeChip = { label: string; hhmm: string };
+  const [selectedTimes, setSelectedTimes] = React.useState<TimeChip[]>([]);
   const incDose = () => setDoseCount(c => Math.min(12, c+1));
   const decDose = () => setDoseCount(c => Math.max(1, c-1));
-  const removeTime = (d: Date) => setSelectedTimes(prev => prev.filter(x => x.getTime() !== d.getTime()));
+  const removeTime = (label: string) => setSelectedTimes(prev => prev.filter(x => x.label !== label));
 
-  // خيار تحديد الأيام
-  const [useDayFilter, setUseDayFilter] = React.useState(false);
-  const [selectedDays, setSelectedDays] = React.useState<Set<string>>(new Set());
-
-  const toggleDay = (k: string) => {
+  // ✅ أيام الأسبوع (افتراضي كل الأيام)
+  const [selectedDays, setSelectedDays] = React.useState<Set<DayCode>>(new Set(DAY_CODES));
+  function toggleDay(d: DayCode) {
     setSelectedDays(prev => {
-      const n = new Set(prev);
-      if (n.has(k)) n.delete(k); else n.add(k);
-      return n;
+      const next = new Set(prev);
+      if (next.has(d)) next.delete(d); else next.add(d);
+      return next;
     });
-  };
+  }
+
+  type MedItem = { id:string; name:string; doseCount:number; times:string[]; range:string; iconName:MedIconName; };
+  const [meds, setMeds] = React.useState<MedItem[]>([]);
 
   // Time Picker
   const [timeIOSVisible, setTimeIOSVisible] = React.useState(false);
@@ -169,10 +152,9 @@ export default function DrugCalendarScreen() {
         onChange: (e: DateTimePickerEvent, date?: Date) => {
           if (e.type !== 'set' || !date) return;
           setLastPickedTime(date);
-          setSelectedTimes(prev => {
-            const exists = prev.some(x => x.getHours()===date.getHours() && x.getMinutes()===date.getMinutes());
-            return exists ? prev : [...prev, date];
-          });
+          const label = formatTime12(date);
+          const hhmm = toHHMM(date);
+          setSelectedTimes(prev => (prev.some(x => x.hhmm === hhmm) ? prev : [...prev, { label, hhmm }].sort((a,b)=>a.hhmm.localeCompare(b.hhmm))));
         },
       });
     } else {
@@ -180,29 +162,26 @@ export default function DrugCalendarScreen() {
       setTimeIOSVisible(true);
     }
   };
+
   const confirmIOSTime = () => {
     setTimeIOSVisible(false);
     setLastPickedTime(tempTime);
-    setSelectedTimes(prev => {
-      const exists = prev.some(x => x.getHours()===tempTime.getHours() && x.getMinutes()===tempTime.getMinutes());
-      return exists ? prev : [...prev, tempTime];
-    });
+    const label = formatTime12(tempTime);
+    const hhmm = toHHMM(tempTime);
+    setSelectedTimes(prev => (prev.some(x => x.hhmm === hhmm) ? prev : [...prev, { label, hhmm }].sort((a,b)=>a.hhmm.localeCompare(b.hhmm))));
   };
 
   const canSave =
     !!drugName.trim() &&
-    !!dosage.trim() &&
+    !!dosage.trim() &&            // ✅ الجرعة المطلوبة
     !!selectedRange[0] &&
-    selectedTimes.length > 0;
+    selectedTimes.length > 0 &&
+    selectedDays.size > 0;
 
-  const buildDaysForApi = (): string[] => {
-    if (!useDayFilter) return DOW.map(d => d.key); // كل الأيام
-    return Array.from(selectedDays) as any;
-  };
+  // ===== إرسال /schedules/quick =====
+  const [saving, setSaving] = React.useState(false);
 
-  const saveMed = async () => {
-    const [s, e] = selectedRange;
-
+  async function saveMed() {
     if (!canSave) {
       Alert.alert('تنبيه','أدخل اسم الدواء والجرعة، اختر تاريخ البداية، وأضف وقتًا واحدًا على الأقل.');
       return;
@@ -227,60 +206,66 @@ export default function DrugCalendarScreen() {
       Alert.alert('خطأ','تعذر جلب معرف المريض (subjectId). تأكد من تسجيل الدخول.');
       return;
     }
+    const [s, e] = selectedRange;
+    if (!s) { Alert.alert('تنبيه','حدِّد تاريخ البداية.'); return; }
+    const end = e ?? s;
+    if (s.getTime() > end.getTime()) { Alert.alert('تنبيه','تاريخ البداية يجب أن يكون قبل النهاية.'); return; }
 
     const payload = {
       subjectId,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Riyadh',
+      timezone,
       medication: {
         name: drugName.trim(),
-        dosage: dosage.trim(),
-        instructions: instructions.trim() || '',
+        dosage: dosage.trim(),                        // ✅ نرسل الجرعة النصّية
+        instructions: instructions.trim() || undefined,
       },
       rule: {
-        times: selectedTimes.map(formatTime24),
-        daysOfWeek: buildDaysForApi(),
+        times: selectedTimes.map(t => t.hhmm),        // HH:mm
+        daysOfWeek: Array.from(selectedDays) as string[], // Sat..Fri
       },
       period: {
-        startDate: ymd(s!),
-        endDate: ymd(e!),
+        startDate: toYMD(s),
+        endDate: toYMD(end),
       },
     };
 
     try {
-      await createQuickSchedule(payload as any);
-      Alert.alert('تم','تم إنشاء جدول الدواء بنجاح.');
-      // reset form
-      setDrugName('');
-      setDosage('');
-      setInstructions('');
-      setDoseCount(1);
-      setSelectedTimes([]);
-      setSelectedRange([null,null]);
-      setUseDayFilter(false);
-      setSelectedDays(new Set());
-    } catch (err: any) {
-      const msg = err?.response?.data?.message || err?.message || 'Request failed';
-      Alert.alert('خطأ', String(msg));
-    }
-  };
+      setSaving(true);
+      const res = await createQuickSchedule(payload);
 
-  // بطاقات عرض محلية (تقدر تشيلها لو ما تحتاجها)
-  type MedItem = { id:string; name:string; doseCount:number; times:Date[]; range:string; iconName:MedIconName; };
-  const [meds, setMeds] = React.useState<MedItem[]>([]);
-  const addLocalCard = () => {
-    const iconName = MED_ICONS[Math.floor(Math.random()*MED_ICONS.length)];
-    const [s,e] = selectedRange;
-    const range = s && e ? `${s.getDate()} ${MONTHS[s.getMonth()]} ${s.getFullYear()} - ${e.getDate()} ${MONTHS[e.getMonth()]} ${e.getFullYear()}` : '';
-    const item: MedItem = {
-      id: String(Date.now()),
-      name: drugName.trim(),
-      doseCount,
-      times: [...selectedTimes],
-      range,
-      iconName,
-    };
-    setMeds(prev => [item, ...prev]);
-  };
+      // عرض بطاقة محلية سريعة (شكلية)
+      const iconName = MED_ICONS[Math.floor(Math.random()*MED_ICONS.length)];
+      setMeds(prev => [{
+        id: String(Date.now()),
+        name: drugName.trim(),
+        doseCount,
+        times: selectedTimes.map(t=>t.label),
+        range: selectedRangeLabel || '',
+        iconName,
+      }, ...prev]);
+
+      Alert.alert('تم', `تم إنشاء الجدول (${res?.generatedDoses ?? 0} جرعات)`);
+      // reset
+      setDrugName('');
+      setDosage('');                 // ✅
+      setDoseCount(1);
+      setInstructions('');
+      setSelectedTimes([]);
+      setSelectedDays(new Set(DAY_CODES));
+      setLastPickedTime(null);
+    } catch (e: any) {
+      console.log('quick payload failed', { payload, err: e?.response?.data || e?.message });
+      const msg =
+        e?.response?.data?.message ||
+        e?.response?.data?.error ||
+        (typeof e?.response?.data === 'string' ? e.response.data : JSON.stringify(e?.response?.data)) ||
+        e?.message ||
+        'فشل إنشاء الجدول';
+      Alert.alert('خطأ', msg);
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={['left','right','bottom']}>
@@ -310,9 +295,9 @@ export default function DrugCalendarScreen() {
         <View style={styles.headerRow}>
           <Pressable onPress={goPrevMonth} style={styles.navBtn} hitSlop={8}><Text style={styles.navIcon}>‹</Text></Pressable>
 
-          <Pressable onPress={() => { setYearBlockStart(anchor.getFullYear() - 6); setShowYearPicker(v => !v); }}>
+          <Pressable onPress={onTitlePress}>
             <Text style={[styles.selectedTitle, styles.selectedTitleLink]} numberOfLines={1} ellipsizeMode="tail">
-              {selectedRangeLabel || 'حدد الفترة'}
+              {selectedRangeLabel || 'Select a date range'}
             </Text>
           </Pressable>
 
@@ -358,13 +343,8 @@ export default function DrugCalendarScreen() {
               (e ? date.getTime() <= e.getTime() : sameDate(date, s));
             const inBetween = !!s && !!e && date.getTime() > s.getTime() && date.getTime() < e.getTime();
 
-            const isPast = date < today;
-            const disabled = isPast;
-
             return (
-              <Pressable
-                key={date.toISOString()}
-                onPress={()=>!disabled && onSelectDay(date)}
+              <Pressable key={date.toISOString()} onPress={()=>onSelectDay(date)}
                 style={[
                   styles.cell,
                   !inCurrentMonth && styles.dim,
@@ -372,43 +352,36 @@ export default function DrugCalendarScreen() {
                   inBetween && styles.cellInRange,
                   isStart && styles.cellStart,
                   isEnd && styles.cellEnd,
-                  disabled && styles.disabledCell,
-                ]}
-                hitSlop={6}
-              >
-                <Text style={[styles.dayNum, inOverallRange && styles.dayNumActive, disabled && styles.dayNumDisabled]}>
-                  {date.getDate()}
-                </Text>
+                ]} hitSlop={6}>
+                <Text style={[styles.dayNum, inOverallRange && styles.dayNumActive]}>{date.getDate()}</Text>
               </Pressable>
             );
           })}
         </View>
 
-        {/* بطاقات محفوظة (اختياري) */}
-        {meds.length > 0 && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedList}>
-            {meds.map(m=>(
-              <View key={m.id} style={styles.card}>
-                <Pressable onPress={()=>setMeds(prev=>prev.filter(x=>x.id!==m.id))} style={styles.cardClose}><Text style={styles.cardCloseText}>×</Text></Pressable>
-                <View style={styles.cardTopRow}>
-                  <View style={styles.cardIcon}><MaterialCommunityIcons name={m.iconName} size={18} color="#1D4ED8"/></View>
-                  <View style={{marginLeft:6}}>
-                    <Text style={styles.cardName} numberOfLines={1}>{m.name}</Text>
-                    <Text style={styles.cardRange} numberOfLines={1}>{m.range}</Text>
-                  </View>
-                </View>
-                <Text style={styles.cardSubtitle}>عدد الجرعات: {m.doseCount}</Text>
-                <View style={styles.cardTimesRow}>
-                  {m.times.map((t,idx)=>(
-                    <View key={`${t.getTime()}-${idx}`} style={styles.cardTimePill}>
-                      <Text style={styles.cardTimeText}>{formatTime12(t)}</Text>
-                    </View>
-                  ))}
+        {/* بطاقات محفوظة (شكلية) */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedList}>
+          {meds.map(m=>(
+            <View key={m.id} style={styles.card}>
+              <Pressable onPress={()=>setMeds(prev=>prev.filter(x=>x.id!==m.id))} style={styles.cardClose}><Text style={styles.cardCloseText}>×</Text></Pressable>
+              <View style={styles.cardTopRow}>
+                <View style={styles.cardIcon}><MaterialCommunityIcons name={m.iconName} size={18} color="#1D4ED8"/></View>
+                <View style={{marginLeft:6}}>
+                  <Text style={styles.cardName} numberOfLines={1}>{m.name}</Text>
+                  <Text style={styles.cardRange} numberOfLines={1}>{m.range}</Text>
                 </View>
               </View>
-            ))}
-          </ScrollView>
-        )}
+              <Text style={styles.cardSubtitle}>عدد الجرعات: {m.doseCount}</Text>
+              <View style={styles.cardTimesRow}>
+                {m.times.map((t,idx)=>(
+                  <Pressable key={`${t}-${idx}`} style={styles.cardTimePill} onPress={()=>removeTime(t)}>
+                    <Text style={styles.cardTimeText}>{t}  ×</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ))}
+        </ScrollView>
 
         {/* الإدخال */}
         <View style={styles.addBox}>
@@ -434,51 +407,53 @@ export default function DrugCalendarScreen() {
             </View>
           </View>
 
-          <Text style={[styles.formLabelBlue, { marginTop: 10 }]}>جرعة الدواء (مثال: mg 50)</Text>
+          {/* ✅ الجرعة النصّية */}
+          <Text style={[styles.formLabelBlue, { marginTop: 10 }]}>جرعة الدواء (Dosage)</Text>
           <TextInput
             value={dosage}
             onChangeText={setDosage}
-            placeholder="mg 50"
+            placeholder='مثال: "50 mg" أو "1 tablet"'
             placeholderTextColor="#9CA3AF"
             style={styles.pillInput}
           />
 
+          {/* تعليمات (اختياري) */}
           <Text style={[styles.formLabelBlue, { marginTop: 10 }]}>تعليمات الاستخدام (اختياري)</Text>
           <TextInput
             value={instructions}
             onChangeText={setInstructions}
-            placeholder="بعد الأكل مع كأس ماء"
+            placeholder="مثلًا: بعد الفطور والعشاء"
             placeholderTextColor="#9CA3AF"
-            style={styles.pillInput}
+            multiline
+            style={[styles.pillInput, { minHeight: 60, textAlignVertical: 'top' }]}
           />
 
-          {/* اختيار الأيام */}
-          <View style={styles.daysHeaderRow}>
-            <Text style={styles.daysHeaderTitle}>الأيام</Text>
-            <View style={{flexDirection:'row', alignItems:'center', gap:8}}>
-              <Text style={{color:'#374151'}}>تحديد الأيام؟</Text>
-              <Switch value={useDayFilter} onValueChange={setUseDayFilter} />
-            </View>
+          {/* ✅ الأيام */}
+          <Text style={[styles.formLabelBlue, { marginTop: 10 }]}>الأيام</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
+            {DAY_CODES.map(d => {
+              const active = selectedDays.has(d);
+              return (
+                <Pressable
+                  key={d}
+                  onPress={() => toggleDay(d)}
+                  style={{
+                    paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999,
+                    borderWidth: 1, borderColor: active ? '#0ea5e9' : '#E5E7EB',
+                    backgroundColor: active ? '#e0f2fe' : '#fff', marginRight: 6, marginBottom: 6
+                  }}
+                >
+                  <Text style={{ color: active ? '#0ea5e9' : '#333', fontWeight: '700' }}>
+                    {DAY_AR[d]}<Text style={{ color:'#9CA3AF' }}>/{d}</Text>
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
 
-          {useDayFilter && (
-            <View style={styles.daysRow}>
-              {DOW.map(d => {
-                const active = selectedDays.has(d.key);
-                return (
-                  <Pressable
-                    key={d.key}
-                    onPress={()=>toggleDay(d.key)}
-                    style={[styles.dayChip, active && styles.dayChipActive]}
-                  >
-                    <Text style={[styles.dayChipText, active && styles.dayChipTextActive]}>{d.label}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
+          {/* الوقت */}
+          <Text style={[styles.formLabelBlue, { alignSelf: 'center', marginTop: 6 }]}>الوقت</Text>
 
-          <Text style={[styles.formLabelBlue, { alignSelf: 'center', marginTop: 10 }]}>الوقت</Text>
           <Pressable onPress={openTimePicker} style={styles.timeField}>
             <MaterialCommunityIcons name="clock-time-four-outline" size={18} color="#1D4ED8" />
             <Text style={styles.timeFieldText}>
@@ -488,14 +463,15 @@ export default function DrugCalendarScreen() {
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 8 }}>
             {selectedTimes.map(t=>(
-              <Pressable key={t.getTime()} onPress={()=>removeTime(t)} style={styles.timeChipSel}>
-                <Text style={styles.timeChipSelText}>{formatTime12(t)}  ×</Text>
+              <Pressable key={t.hhmm} onPress={()=>removeTime(t.label)} style={styles.timeChipSel}>
+                <Text style={styles.timeChipSelText}>{t.label}  ×</Text>
               </Pressable>
             ))}
           </ScrollView>
 
-          <Pressable onPress={async () => { await saveMed(); addLocalCard(); }} disabled={!canSave} style={[styles.saveBtn, !canSave && {opacity:0.5}]}>
-            <Text style={styles.saveBtnText}>حفظ</Text>
+          {/* حفظ → يرسل /schedules/quick */}
+          <Pressable onPress={saveMed} disabled={!canSave || saving} style={[styles.saveBtn, (!canSave || saving) && {opacity:0.5}]}>
+            <Text style={styles.saveBtnText}>{saving ? 'جارٍ الحفظ…' : 'حفظ'}</Text>
           </Pressable>
         </View>
 
@@ -538,7 +514,6 @@ export default function DrugCalendarScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#fff' },
 
-  // ===== Modal Styles =====
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.25)',
@@ -558,13 +533,48 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 10,
   },
-  modalTitle: { fontSize: 17, fontWeight: '700', color: '#111827', marginBottom: 12, textAlign: 'center' },
-  modalActions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 18, alignSelf: 'stretch', gap: 12 },
-  modalBtn: { flex: 1, height: 42, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  modalBtnSecondary: { backgroundColor: '#F3F4F6', borderWidth: 1, borderColor: '#E5E7EB', marginRight: 6 },
-  modalBtnSecondaryText: { color: '#374151', fontWeight: '700', fontSize: 15 },
-  modalBtnPrimary: { backgroundColor: '#1D4ED8', marginLeft: 6 },
-  modalBtnPrimaryText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 12,
+    textAlign: 'center',
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 18,
+    alignSelf: 'stretch',
+    gap: 12,
+  },
+  modalBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalBtnSecondary: {
+    backgroundColor: '#F3F4F6',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    marginRight: 6,
+  },
+  modalBtnSecondaryText: {
+    color: '#374151',
+    fontWeight: '700',
+    fontSize: 15,
+  },
+  modalBtnPrimary: {
+    backgroundColor: '#1D4ED8',
+    marginLeft: 6,
+  },
+  modalBtnPrimaryText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 15,
+  },
 
   pageContent: { paddingHorizontal: 12, paddingBottom: 24, backgroundColor: 'transparent', alignItems: 'center' },
 
@@ -598,8 +608,6 @@ const styles = StyleSheet.create({
   cell: { width: '14.2857%', height: 40, alignItems: 'center', justifyContent: 'center', borderRightWidth: 1, borderBottomWidth: 1, borderColor: '#E5E7EB' },
   dim: { opacity: 0.35 },
   dayNum: { fontSize: 13, color: '#111827' },
-  disabledCell: { backgroundColor: '#F5F5F5' },
-  dayNumDisabled: { color: '#9CA3AF' },
   cellBase: { backgroundColor: '#E6F3FB' },
   cellInRange: { backgroundColor: '#A8CBE0' },
   cellStart: { backgroundColor: '#189CEA', borderTopLeftRadius: 8, borderBottomLeftRadius: 8 },
@@ -620,14 +628,6 @@ const styles = StyleSheet.create({
   circleBtn: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE' },
   circleBtnText: { fontSize: 18, color: '#1D4ED8', lineHeight: 18 },
   doseValue: { minWidth: 22, textAlign: 'center', fontSize: 16, fontWeight: '700', color: '#111827' },
-
-  daysHeaderRow: { marginTop: 6, flexDirection:'row', alignItems:'center', justifyContent:'space-between' },
-  daysHeaderTitle: { fontSize: 16, fontWeight: '800', color:'#0f172a' },
-  daysRow: { flexDirection:'row', flexWrap:'wrap', gap:8, marginTop:8 },
-  dayChip: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, backgroundColor:'#F3F4F6', borderWidth:1, borderColor:'#E5E7EB' },
-  dayChipActive: { backgroundColor:'#E6F3FB', borderColor:'#93C5FD' },
-  dayChipText: { color:'#374151', fontWeight:'700' },
-  dayChipTextActive: { color:'#1D4ED8' },
 
   timeField: { marginTop: 8, flexDirection: 'row', gap: 8, alignItems: 'center', alignSelf: 'center', paddingHorizontal: 14, height: 42, borderRadius: 21, borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#FFFFFF' },
   timeFieldText: { fontSize: 14, color: '#111827', fontWeight: '700' },

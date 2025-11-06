@@ -66,25 +66,24 @@ export interface DependentRow {
 export type CreateLinkCodeResponse = { code: string; expiresAt: string };
 
 /** Create a link code for the current user's self subject */
-export async function createLinkCode(params?: { ttlMinutes?: number }): Promise<CreateLinkCodeResponse> {
+// services/dependents.ts
+export async function createLinkCode(params?: { ttlMinutes?: number }) {
   const { ttlMinutes = 30 } = params ?? {};
-  const { data } = await api.post("/dependents/link-codes", { ttlMinutes });
+  const { data } = await api.post('dependents/link-codes', { ttlMinutes });
   return data;
 }
 
-/** Link a dependent by code + canonical relation */
-export async function linkDependentByCode(body: { code: string; relation: CanonRelation }): Promise<LinkedDependentResponse> {
-  const { data } = await api.post("/dependents/link", body);
+export async function linkDependentByCode(body: { code: string; relation: CanonRelation }) {
+  const { data } = await api.post('dependents/link', body);
   return data;
 }
 
-/** Fetch dependents list */
 export async function fetchDependents(): Promise<DependentRow[]> {
-  const { data } = await api.get<DependentRow[]>("/dependents");
+  const { data } = await api.get<DependentRow[]>('dependents');
   return data;
 }
 
-/** Delete one or more dependents (controller deletes per-id) */
-export async function deleteDependents(subjectIds: string[] = []): Promise<void> {
-  await Promise.all(subjectIds.map(id => api.delete(`/dependents/${id}`)));
+export async function deleteDependents(subjectIds: string[] = []) {
+  await Promise.all(subjectIds.map(id => api.delete(`dependents/${id}`)));
 }
+

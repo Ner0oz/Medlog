@@ -16,6 +16,8 @@ using Npgsql;                         // <-- مهم
 using Medlog.Domain.Entities;        // <-- لالتقاط DoseStatus
 using Medlog.Infrastructure.Dependents;
 using Medlog.Infrastructure.Storage;
+using Medlog.Infrastructure.Vitals; // <-- ADD THIS USING DIRECTIVE
+
 
 // If you're using Npgsql's built-in naming conventions:
 // using Npgsql.EntityFrameworkCore.PostgreSQL.NamingConventions;
@@ -55,9 +57,10 @@ services.AddDbContext<MedlogDbContext>((sp, opt) =>
     services.AddScoped<MedicationsQueryService>();
     services.AddScoped<Medlog.Infrastructure.Schedules.ScheduleService>();
     services.AddScoped<ScheduleService>();
+    services.AddScoped<VitalService>();
 
 
-        services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
+    services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
     services.AddSingleton<ITokenService, TokenService>();
     return services;
 }
