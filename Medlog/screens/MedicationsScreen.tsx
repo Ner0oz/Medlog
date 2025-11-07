@@ -1,114 +1,220 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
   I18nManager,
-  TouchableOpacity,
   ScrollView,
+  ActivityIndicator,
+  Alert,
 } from "react-native";
 import { useRouter } from "expo-router";
 import TopBar from "../components/TopBar";
+import {
+  getMedicationsSummary,
+  type MedicationSummaryItem,
+} from "../services/medications";
+import { getSelfSubjectIdCached } from "../services/selfSubjectIdCache";
 
-type FinishedMed = { name: string; start: string; end: string; period: string };
-type CurrentMed  = { name: string; period: string };
+/* ===== Helpers for display ===== */
+function fmtDate(d: string, locale: "ar" | "en" = "ar") {
+  // d = "YYYY-MM-DD"
+  const [y, m, day] = d.split("-").map(Number);
+  const date = new Date(y, m - 1, day);
+  const loc = locale === "ar" ? "ar-SA" : "en-US";
+  return new Intl.DateTimeFormat(loc, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(date);
+}
 
-const finishedMeds: FinishedMed[] = [
-  { name: "سيرولين",   start: "17 مايو", end: "31 مايو", period: "أسبوعين" },
-  { name: "ديكلوفيناك", start: "9 يونيو", end: "14 يونيو", period: "5 أيام" },
-  // جرّب تزود بيانات كثيرة عشان تشوف سكرول الجدول
-];
+function daysBetween(a: string, b: string) {
+  const [ya, ma, da] = a.split("-").map(Number);
+  const [yb, mb, db] = b.split("-").map(Number);
+  const d1 = new Date(ya, ma - 1, da);
+  const d2 = new Date(yb, mb - 1, db);
+  const ms = d2.getTime() - d1.getTime();
+  return Math.max(1, Math.round(ms / (1000 * 60 * 60 * 24)));
+}
 
-const currentMeds: CurrentMed[] = [
-  { name: "فيتامين ب",    period: "مستمر" },
-  { name: "أموكسيسيلين",  period: "مستمر" },
-  { name: "دومبيريدون",   period: "مستمر" },
-  { name: "فيردول",       period: "مستمر" },
-  // زوّد عناصر لاختبار السكرول الداخلي
-];
+function arabicPluralDays(n: number) {
+  if (n === 1) return "يوم";
+  if (n === 2) return "يومان";
+  if (n >= 3 && n <= 10) return `${n} أيام`;
+  return `${n} يومًا`;
+}
+function arabicPluralWeeks(n: number) {
+  if (n === 1) return "أسبوع";
+  if (n === 2) return "أسبوعان";
+  if (n >= 3 && n <= 10) return `${n} أسابيع`;
+  return `${n} أسبوعًا`;
+}
 
+/** يظهر فترة مفهومة:
+ * - الحالية: لو endDate غير موجود => "مستمر"
+ * - المنتهية: نحسب الفرق يوم/أسبوع
+ */
+function buildPeriod(
+  item: MedicationSummaryItem,
+  lang: "ar" | "en",
+  isCompleted: boolean
+) {
+  const start = item.startDate;
+  const end = item.endDate ?? null;
+
+  if (!isCompleted) {
+    if (!end) return lang === "ar" ? "مستمر" : "Ongoing";
+    const from = fmtDate(start, lang);
+    const to = fmtDate(end, lang);
+    return `${from} — ${to}`;
+  }
+
+  if (!end) return lang === "ar" ? "غير محدد" : "N/A";
+  const totalDays = daysBetween(start, end);
+
+  if (totalDays % 7 === 0) {
+    const w = totalDays / 7;
+    return lang === "ar" ? arabicPluralWeeks(w) : w === 1 ? "1 week" : `${w} weeks`;
+  }
+  return lang === "ar"
+    ? arabicPluralDays(totalDays)
+    : totalDays === 1
+    ? "1 day"
+    : `${totalDays} days`;
+}
+
+/* ===== Screen ===== */
 export default function MedicationsScreen() {
   const router = useRouter();
+  const [lang] = useState<"ar" | "en">("ar");
+
+  const [loading, setLoading] = useState(true);
+  const [current, setCurrent] = useState<MedicationSummaryItem[]>([]);
+  const [completed, setCompleted] = useState<MedicationSummaryItem[]>([]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        setLoading(true);
+        const subjectId = await getSelfSubjectIdCached();
+        if (!subjectId) {
+          Alert.alert("تنبيه", "لم يتم العثور على المريض الحالي (Subject).");
+          setLoading(false);
+          return;
+        }
+        const data = await getMedicationsSummary({ subjectId });
+        setCurrent(data.current ?? []);
+        setCompleted(data.completed ?? []);
+      } catch (e: any) {
+        console.log("getMedicationsSummary error:", e?.response?.data || e?.message);
+        Alert.alert("خطأ", "تعذر تحميل قائمة الأدوية.");
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
 
   return (
     <View style={styles.safe}>
-      {/* TopBar ثابت بدون شريط أبيض */}
       <TopBar title="الأدوية" onBack={() => router.back()} />
 
-      {/* محتوى ثابت (بدون سكرول خارجي) */}
       <View style={styles.content}>
-        {/* العلاجات المنتهية (العنوان ثابت) */}
-        <Text style={styles.sectionTitle}>العلاجات المنتهية:</Text>
-
-        {/* جدول بسكرول داخلي */}
-        <View style={styles.table}>
-          <View style={[styles.row, styles.headerRow]}>
-            <Text style={[styles.th, { flex: 1.2 }]}>إسم الدواء</Text>
-            <Text style={[styles.th, { flex: 1 }]}>البداية</Text>
-            <Text style={[styles.th, { flex: 1 }]}>النهاية</Text>
-            <Text style={[styles.th, { flex: 1 }]}>الفترة</Text>
+        {loading ? (
+          <View style={{ paddingTop: 24 }}>
+            <ActivityIndicator size="small" color="#007AC2" />
           </View>
+        ) : (
+          <>
+            {/* المنتهية */}
+            <Text style={styles.sectionTitle}>العلاجات المنتهية:</Text>
 
-          {/* سكرول على الصفوف فقط */}
-          <ScrollView
-            style={styles.tableScroll}
-            contentContainerStyle={styles.tableScrollContent}
-            nestedScrollEnabled
-            showsVerticalScrollIndicator
-          >
-            {finishedMeds.map((m, i) => (
-              <View key={i} style={styles.row}>
-                <Text style={[styles.td, { flex: 1.2 }]} numberOfLines={1}>{m.name}</Text>
-                <Text style={[styles.td, { flex: 1 }]}>{m.start}</Text>
-                <Text style={[styles.td, { flex: 1 }]}>{m.end}</Text>
-                <Text style={[styles.td, { flex: 1 }]}>{m.period}</Text>
+            <View style={styles.table}>
+              <View style={[styles.row, styles.headerRow]}>
+                <Text style={[styles.th, { flex: 1.2 }]}>إسم الدواء</Text>
+                <Text style={[styles.th, { flex: 1 }]}>البداية</Text>
+                <Text style={[styles.th, { flex: 1 }]}>النهاية</Text>
+                <Text style={[styles.th, { flex: 1 }]}>الفترة</Text>
               </View>
-            ))}
-          </ScrollView>
-        </View>
 
-        <View style={styles.spacer} />
+              <ScrollView
+                style={styles.tableScroll}
+                contentContainerStyle={styles.tableScrollContent}
+                nestedScrollEnabled
+                showsVerticalScrollIndicator
+              >
+                {completed.length === 0 ? (
+                  <View style={styles.emptyRow}>
+                    <Text style={styles.emptyText}>لا توجد علاجات منتهية</Text>
+                  </View>
+                ) : (
+                  completed.map((m) => (
+                    <View key={m.scheduleItemId} style={styles.row}>
+                      <Text style={[styles.td, { flex: 1.2 }]} numberOfLines={1}>
+                        {m.name}
+                      </Text>
+                      <Text style={[styles.td, { flex: 1 }]}>
+                        {fmtDate(m.startDate, lang)}
+                      </Text>
+                      <Text style={[styles.td, { flex: 1 }]}>
+                        {m.endDate ? fmtDate(m.endDate, lang) : "-"}
+                      </Text>
+                      <Text style={[styles.td, { flex: 1 }]}>
+                        {buildPeriod(m, lang, true)}
+                      </Text>
+                    </View>
+                  ))
+                )}
+              </ScrollView>
+            </View>
 
-        {/* العلاجات الحالية (العنوان ثابت) */}
-        <Text style={styles.sectionTitle}>العلاجات الحالية:</Text>
+            <View style={styles.spacer} />
 
-        {/* رأس القائمة ثابت */}
-        <View style={styles.listHeader}>
-          <Text style={[styles.listHeadText, { flex: 1.3 }]}>إسم الدواء</Text>
-          <Text style={[styles.listHeadText, { flex: 1 }]}>الفترة</Text>
-        </View>
+            {/* الحالية */}
+            <Text style={styles.sectionTitle}>العلاجات الحالية:</Text>
 
-        {/* قائمة بسكرول داخلي */}
-        <View style={styles.cardList}>
-          <ScrollView
-            style={styles.tableScroll}
-            contentContainerStyle={styles.tableScrollContent}
-            nestedScrollEnabled
-            showsVerticalScrollIndicator
-          >
-            {currentMeds.map((m, i) => (
-              <View key={i} style={styles.listRow}>
-                <Text style={[styles.cellText, { flex: 1.3 }]} numberOfLines={1}>{m.name}</Text>
-                <Text style={[styles.cellText, { flex: 1 }]}>{m.period}</Text>
+            <View style={styles.cardList}>
+              <View style={styles.listHeader}>
+                <Text style={[styles.listHeadText, { flex: 1.3 }]}>إسم الدواء</Text>
+                <Text style={[styles.listHeadText, { flex: 1 }]}>الفترة</Text>
               </View>
-            ))}
-          </ScrollView>
-        </View>
 
-        {/* زر إضافة (يبقى ثابت) */}
-        {/* <TouchableOpacity style={styles.addBtn} activeOpacity={0.85} onPress={() => {}}>
-          <Text style={styles.addBtnText}>+ إضافة دواء جديد</Text>
-        </TouchableOpacity> */}
+              <ScrollView
+                style={styles.tableScroll}
+                contentContainerStyle={styles.tableScrollContent}
+                nestedScrollEnabled
+                showsVerticalScrollIndicator
+              >
+                {current.length === 0 ? (
+                  <View style={styles.emptyRow}>
+                    <Text style={styles.emptyText}>لا توجد علاجات حالية</Text>
+                  </View>
+                ) : (
+                  current.map((m) => (
+                    <View key={m.scheduleItemId} style={styles.listRow}>
+                      <Text style={[styles.cellText, { flex: 1.3 }]} numberOfLines={1}>
+                        {m.name}
+                      </Text>
+                      <Text style={[styles.cellText, { flex: 1 }]}>
+                        {buildPeriod(m, lang, false)}
+                      </Text>
+                    </View>
+                  ))
+                )}
+              </ScrollView>
+            </View>
+          </>
+        )}
       </View>
 
-      {/* ديكور سفلي (خارج منطقة السكرول) */}
+      {/* ديكور سفلي */}
       <View style={styles.bottomCircleBig} />
       <View style={styles.bottomCircleSmall} />
-      {/* ❌ لا تضع BottomNav هنا؛ موجود في layout العام */}
     </View>
   );
 }
 
+/* ===== Styles ===== */
 const COLORS = {
   bg: "#F3F4F6",
   white: "#FFFFFF",
@@ -120,14 +226,7 @@ const COLORS = {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.bg, paddingTop: 0 },
-
-  // كونتينر ثابت
-  content: {
-    flex: 1,
-    paddingTop: 12,
-    paddingHorizontal: 16,
-    paddingBottom: 16, // فراغ بسيط فوق الـBottomNav الموجود في الـlayout
-  },
+  content: { flex: 1, paddingTop: 12, paddingHorizontal: 16, paddingBottom: 16 },
 
   sectionTitle: {
     color: COLORS.primary,
@@ -138,7 +237,6 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
 
-  /* جدول منتهي */
   table: {
     backgroundColor: COLORS.white,
     borderRadius: 14,
@@ -146,13 +244,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  // سكرول داخلي للصفوف فقط – اضبط maxHeight كما يناسب تصميمك
-  tableScroll: {
-    maxHeight: 180, // ✏️ عدّلها (مثلاً 220 أو 260) حسب عدد العناصر والمساحة
-  },
-  tableScrollContent: {
-    // بدون flexGrow حتى ما يتمدّد ويكسر الارتفاع
-  },
+  tableScroll: { maxHeight: 200 },
+  tableScrollContent: {},
+
   row: {
     flexDirection: "row-reverse",
     alignItems: "center",
@@ -166,14 +260,15 @@ const styles = StyleSheet.create({
   th: { fontSize: 13, fontWeight: "700", color: COLORS.sub, textAlign: "right" },
   td: { fontSize: 14, color: COLORS.text, textAlign: "right" },
 
+  emptyRow: { paddingVertical: 16, alignItems: "center" },
+  emptyText: { color: COLORS.sub, fontSize: 13 },
+
   spacer: { height: 16 },
 
-  /* قائمة العلاجات الحالية */
   listHeader: {
     flexDirection: "row-reverse",
     alignItems: "center",
     paddingHorizontal: 4,
-    marginBottom: 8,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
     paddingBottom: 6,
@@ -198,17 +293,6 @@ const styles = StyleSheet.create({
   },
   cellText: { fontSize: 14, color: COLORS.text, textAlign: "right" },
 
-//   addBtn: {
-//     marginTop: 14,
-//     alignSelf: "flex-end",
-//     backgroundColor: COLORS.primary,
-//     paddingVertical: 10,
-//     paddingHorizontal: 14,
-//     borderRadius: 12,
-//   },
-//   addBtnText: { color: COLORS.white, fontSize: 14, fontWeight: "700" },
-
-  /* ديكورات */
   bottomCircleBig: {
     position: "absolute",
     right: -20,
