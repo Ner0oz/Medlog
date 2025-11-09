@@ -69,9 +69,9 @@ safe: {
   left: 0, right: 0, bottom: 0,    // ✅ لا تستخدم -18
   backgroundColor: '#FFFFFF',
   zIndex: 9999,
-  elevation: 12,
-  borderTopWidth: 1,
-  borderTopColor: '#E5E7EB',
+  elevation: 120,
+  // borderTopWidth: 11,
+  // borderTopColor: '#E5E7EB',
 },
 bottomNav: {
   height: 48,                      // ✅ يطابق BAR_H
@@ -79,6 +79,8 @@ bottomNav: {
   alignItems: 'center',
   justifyContent: 'space-around',
   paddingHorizontal: 12,
+  paddingBottom: -9,
+  paddingTop: 11,
   backgroundColor: '#FFFFFF',
 },
   navItem: { alignItems: 'center', justifyContent: 'center', flex: 1 },

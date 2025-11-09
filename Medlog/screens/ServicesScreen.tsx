@@ -39,9 +39,6 @@ function TopBar({
   return (
     <View style={styles.topBar}>
       <View style={styles.topCircleBig} />
-      <TouchableOpacity onPress={onSupportPress} style={styles.supportBtn} activeOpacity={0.8}>
-        <Ionicons name="headset-outline" size={22} color="#073B5B" />
-      </TouchableOpacity>
       <View style={styles.greetingWrap}>
         <Text style={styles.greeting}>
           Hello {name} <Text>👋</Text>
@@ -331,7 +328,7 @@ const styles = StyleSheet.create({
     marginTop: scale(12),
   },
   primaryBtn: {
-    backgroundColor: '#007bc287',
+    backgroundColor: '#007AC2',
     paddingVertical: scale(8),
     paddingHorizontal: scale(14),
     borderRadius: 8,

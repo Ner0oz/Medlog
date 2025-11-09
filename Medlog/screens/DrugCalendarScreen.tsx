@@ -494,7 +494,7 @@ export default function DrugCalendarScreen() {
           <TextInput
             value={instructions}
             onChangeText={setInstructions}
-            placeholder="بعد الأكل مع كأس ماء"
+            placeholder="قبل الأكل بنصف ساعة"
             placeholderTextColor="#9CA3AF"
             style={styles.pillInput}
           />

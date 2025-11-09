@@ -325,10 +325,6 @@ useEffect(() => {
         <View style={styles.topCircleBig} />
         <View style={styles.topCircleSmall} />
         <View style={styles.topRow}>
-          <Text style={styles.topTitle}>حسابي</Text>
-          <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn} hitSlop={{top:10,bottom:10,left:10,right:10}}>
-            <Ionicons name={I18nManager.isRTL ? "arrow-forward" : "arrow-back"} size={22} color="#073B5B" />
-          </TouchableOpacity>
         </View>
 
         <View style={styles.profileRow}>
@@ -549,7 +545,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F4F7F9' },
 
   topBar: {
-    height: scale(150),
+    height: scale(110),
     backgroundColor: '#007bc287',
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
@@ -570,9 +566,7 @@ const styles = StyleSheet.create({
     position: 'absolute', top: scale(18), left: scale(16), right: scale(16),
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
-  topTitle: { fontSize: 18, fontWeight: '700', color: '#073B5B' },
-  iconBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-
+ 
   profileRow: { flexDirection: 'row', alignItems: 'center', marginBottom: scale(16) },
   avatar: { width: 54, height: 54, borderRadius: 27, borderWidth: 2, borderColor: '#fff', marginRight: scale(12), backgroundColor: '#EEE' },
   name: { fontSize: 25, fontWeight: '700', color: '#111827', textAlign: 'right', marginRight: 10 },
