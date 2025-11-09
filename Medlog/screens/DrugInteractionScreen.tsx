@@ -15,11 +15,14 @@ import {
   Platform,
   Image,
   Keyboard,
+  Modal,
+  Pressable,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFocusEffect } from '@react-navigation/native';
 
 import TopBar from '../components/TopBar';
 import { fetchDrugInteractions, DrugInteraction } from '../services/drugInteractions';
-
 
 /* ---- Layout helpers ---- */
 const { width: SCREEN_W } = Dimensions.get('window');
@@ -32,6 +35,7 @@ const TABS_H = scale(48);
 type TabKey = 'search' | 'mine';
 
 const norm = (s: string) => s.trim().toLowerCase();
+const NOTICE_KEY = 'drugIxNoticeDismissed';
 
 export default function DrugInteractionScreen() {
   const [activeTab, setActiveTab] = useState<TabKey>('search');
@@ -43,16 +47,39 @@ export default function DrugInteractionScreen() {
   const [apiError, setApiError] = useState<string | null>(null);
   const [apiInteractions, setApiInteractions] = useState<DrugInteraction[]>([]);
 
+  const [showNotice, setShowNotice] = useState(false);
+  const [dontShowAgain, setDontShowAgain] = useState(false);
+  const [noticeDismissed, setNoticeDismissed] = useState(false);
+
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<TextInput>(null);
 
-  const severityUi: Record<"low" | "moderate" | "high", { label: string; color: string }> = {
-  low:      { label: "منخفض",  color: "#22C55E" },
-  moderate: { label: "متوسط",  color: "#F59E0B" },
-  high:     { label: "مرتفع",  color: "#EF4444" },
-};
+  const severityUi: Record<'low' | 'moderate' | 'high', { label: string; color: string }> = {
+    low:      { label: 'منخفض',  color: '#22C55E' },
+    moderate: { label: 'متوسط',  color: '#F59E0B' },
+    high:     { label: 'مرتفِع', color: '#EF4444' },
+  };
 
-  /* ------------ Fetch on change ------------ */
+  /* حمّل تفضيل الرسالة */
+  useEffect(() => {
+    (async () => {
+      try {
+        const v = await AsyncStorage.getItem(NOTICE_KEY);
+        setNoticeDismissed(!!v);
+      } catch {
+        // ignore
+      }
+    })();
+  }, []);
+
+  /* أظهر التنبيه عند دخول الشاشة من الناف بار */
+  useFocusEffect(
+    React.useCallback(() => {
+      if (!noticeDismissed) setShowNotice(true);
+    }, [noticeDismissed])
+  );
+
+  /* ------------ Fetch on change (debounced) ------------ */
   useEffect(() => {
     if (activeTab !== 'search') return;
 
@@ -103,11 +130,11 @@ export default function DrugInteractionScreen() {
 
   const removeDrugAt = (idx: number) => {
     setDrugs((prev) => prev.filter((_, i) => i !== idx));
+    setApiError(null);
   };
 
-  // Optional: add on comma/space
+  // Optional: add on comma/space/newline
   const onChangeInput = (txt: string) => {
-    // If user types a comma or newline, commit
     if (/[,\n]/.test(txt)) {
       const cleaned = txt.replace(/[,]/g, '').trim();
       setInput(cleaned);
@@ -121,6 +148,18 @@ export default function DrugInteractionScreen() {
     setInput(txt);
   };
 
+  const onConfirmNotice = async () => {
+    setShowNotice(false);
+    if (dontShowAgain) {
+      try {
+        await AsyncStorage.setItem(NOTICE_KEY, '1');
+        setNoticeDismissed(true);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   return (
     <View style={styles.container}>
       {/* TopBar */}
@@ -129,7 +168,7 @@ export default function DrugInteractionScreen() {
       </View>
 
       {/* Tabs row */}
-      <View style={styles.tabsWrap} pointerEvents="box-none">
+      <View className="tabs" style={styles.tabsWrap} pointerEvents="box-none">
         <TabItem
           label="بحث عن التفاعلات"
           icon={<Ionicons name="search" size={18} color={activeTab === 'search' ? '#007AC2' : '#6C737F'} />}
@@ -278,6 +317,56 @@ export default function DrugInteractionScreen() {
           <Text style={styles.emptyText}>لا يوجد تفاعلات بين أدويتك</Text>
         </View>
       )}
+
+      {/* -------- Safety Notice Modal (يظهر عند دخول الشاشة) -------- */}
+      <Modal visible={showNotice} transparent animationType="fade" onRequestClose={() => setShowNotice(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Ionicons name="information-circle-outline" size={22} color="#007AC2" />
+              <Text style={styles.modalTitle}>تنبيه قبل الفحص</Text>
+            </View>
+
+            <Text style={styles.modalBodyText}>
+              يعرض النظام شدة التعارض بين الأدوية بالألوان التالية:
+            </Text>
+
+            <View style={styles.legendRow}>
+              <LegendDot color="#22C55E" label="أخضر: لا يوجد تعارض مهم" />
+              <LegendDot color="#F59E0B" label="برتقالي: تعارض متوسط" />
+              <LegendDot color="#EF4444" label="أحمر: تعارض خطير (استشر الطبيب)" />
+            </View>
+
+            <Pressable onPress={() => setDontShowAgain((v) => !v)} style={styles.checkboxRow}>
+              <View style={[styles.checkboxBox, dontShowAgain && styles.checkboxBoxChecked]}>
+                {dontShowAgain && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
+              </View>
+              <Text style={styles.checkboxLabel}>عدم إظهار هذه الرسالة مرة أخرى</Text>
+            </Pressable>
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity onPress={() => setShowNotice(false)} style={styles.modalCancelBtn} activeOpacity={0.85}>
+                <Text style={styles.modalCancelText}>إلغاء</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity onPress={onConfirmNotice} style={styles.modalOkBtn} activeOpacity={0.9}>
+                <Text style={styles.modalOkText}>موافق</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+      {/* ------------------------------------- */}
+    </View>
+  );
+}
+
+/* -------- Legend small item -------- */
+function LegendDot({ color, label }: { color: string; label: string }) {
+  return (
+    <View style={styles.legendItem}>
+      <View style={[styles.legendDot, { backgroundColor: color }]} />
+      <Text style={styles.legendText}>{label}</Text>
     </View>
   );
 }
@@ -293,12 +382,7 @@ function TabItem({
         <Text style={[styles.tabText, { color: active ? '#007AC2' : '#1F2A37' }]}>{label}</Text>
       </View>
 
-      <View
-        style={[
-          styles.tabUnderline,
-          { opacity: active ? 1 : 0 }
-        ]}
-      />
+      <View style={[styles.tabUnderline, { opacity: active ? 1 : 0 }]} />
     </TouchableOpacity>
   );
 }
@@ -445,4 +529,80 @@ const styles = StyleSheet.create({
     color: '#1F2A37',
     fontWeight: '600',
   },
+
+  /* Modal */
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: '#00000066',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  modalCard: {
+    width: '100%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#D2D6DB',
+  },
+  modalHeader: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  modalTitle: { fontSize: 16, fontWeight: '700', color: '#1F2A37' },
+  modalBodyText: { color: '#4B5563', marginBottom: 12 },
+legendRow: {
+  backgroundColor: '#F4F7F9',
+  borderRadius: 12,
+  padding: 10,
+  borderWidth: 1,
+  borderColor: '#D2D6DB',
+  marginBottom: 12,
+  alignItems: 'flex-end', 
+},
+
+legendItem: {
+  flexDirection: 'row-reverse',
+  alignItems: 'center',
+  justifyContent: 'flex-start',
+  gap: 8,
+  marginBottom: 8,
+  width: '100%',
+},
+
+legendText: {
+  color: '#1F2A37',
+  fontSize: 13,
+  textAlign: 'right',
+},
+  legendDot: { width: 12, height: 12, borderRadius: 6 },
+
+  checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  checkboxBox: {
+    width: 18, height: 18, borderRadius: 4,
+    borderWidth: 1, borderColor: '#007AC2',
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+  checkboxBoxChecked: {
+    backgroundColor: '#007AC2',
+    borderColor: '#007AC2',
+  },
+  checkboxLabel: { color: '#1F2A37', fontSize: 13 },
+
+  modalActions: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+  modalCancelBtn: {
+    flex: 1, paddingVertical: 10, borderRadius: 10,
+    borderWidth: 1, borderColor: '#D2D6DB', alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+  modalCancelText: { color: '#1F2A37', fontWeight: '600' },
+  modalOkBtn: {
+    flex: 1, paddingVertical: 10, borderRadius: 10,
+    backgroundColor: '#007AC2', alignItems: 'center',
+  },
+  modalOkText: { color: '#FFFFFF', fontWeight: '700' },
 });
