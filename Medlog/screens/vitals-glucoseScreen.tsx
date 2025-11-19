@@ -98,6 +98,7 @@ onPress={() => router.replace('./vitals-bloodpressure')} // 👈 عدّل الم
               <TextInput
                 style={styles.input}
                 placeholder="سكر الدم الحالي (mg/dl)"
+                placeholderTextColor="#007AC2"
                 keyboardType="numeric"
                 value={mGlu}
                 onChangeText={setMGlu}

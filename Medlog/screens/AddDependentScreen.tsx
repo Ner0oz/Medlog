@@ -198,6 +198,7 @@ const s = StyleSheet.create({
   btnSolid: {
     marginTop: 18,
     backgroundColor: colors.primary,
+    
     borderRadius: radius.xl,
     paddingVertical: 16,
     alignItems: "center",
