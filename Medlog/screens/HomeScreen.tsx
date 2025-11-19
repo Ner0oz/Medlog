@@ -15,6 +15,12 @@ import {
   RefreshControl,
   Alert,
 } from "react-native";
+import {
+  ensureNotificationPermissions,
+  scheduleLocalNotificationAt,
+  cancelAllScheduledNotifications,
+} from "../services/notifications";
+
 import { getInitialLang, setLocale, t } from "../i18n";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -23,16 +29,15 @@ import { bootstrapAuthHeader } from "../services/auth";
 import { getProfile } from "../services/profile";
 import { useAvatarCache } from "../init/AvatarBootGate";
 
-/* ====== Dependents (من نسختك) ====== */
+/* ====== Dependents ====== */
 import {
-  fetchDependents,            // (موجود لو احتجناه لاحقًا)
   CANON_TO_REL,
   type DependentRow,
 } from "../services/dependents";
 import { cacheMany } from "../services/avatarCache";
 import { getDependentsCached } from "../services/dependentsCache";
 
-/* ====== Reminders (من نسخة خويّك) ====== */
+/* ====== Reminders API ====== */
 import {
   getReminders,
   type RemindersResponse,
@@ -49,14 +54,21 @@ const NEEDLE = require("../assets/images/needle.png");
 
 /* ===== Types ===== */
 type DepItem = DependentRow & { localUri: string | null };
-type Chip = { id: string; name: string; localUri: string | null; relationLabel?: string };
+type Chip = {
+  id: string;
+  name: string;
+  subjectId: string | null; // المهم للتبديل
+  localUri: string | null;
+  relationLabel?: string;
+};
 
 type ReminderUI = {
   id: string;         // doseId
   title: string;      // medication.name
   subtitle: string;   // dosage / instructions
   icon: any;          // icon
-  time: string;       // formatted time (local)
+  time: string;       // formatted time (for display)
+  at: Date | null;    // للجدولة
   status: "pending" | "taken" | "missed" | "skipped";
 };
 
@@ -88,7 +100,23 @@ export default function HomeScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* ===== Dependents strip state (من نسختك) ===== */
+  // نطلب صلاحية الإشعارات مرة واحدة لما تنفتح الهوم
+  useEffect(() => { ensureNotificationPermissions().catch(() => {}); }, []);
+
+  /* ===== Subject selection (أنا/التابع) ===== */
+  const [selfSubjectId, setSelfSubjectId] = useState<string | null>(null);
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
+
+  const loadSelfAndSelect = useCallback(async () => {
+    const id = await getSelfSubjectIdCached();
+    setSelfSubjectId(id ?? null);
+    // أول مرة نعتمد نفسك كمختار
+    setSelectedSubjectId((prev) => prev ?? (id ?? null));
+  }, []);
+
+  useEffect(() => { loadSelfAndSelect(); }, [loadSelfAndSelect]);
+
+  /* ===== Dependents strip state ===== */
   const [deps, setDeps] = useState<DepItem[]>([]);
   const [refreshingDeps, setRefreshingDeps] = useState(false);
 
@@ -116,18 +144,20 @@ export default function HomeScreen() {
     const selfChip: Chip = {
       id: "self",
       name: lang === "ar" ? "حسابي" : "Me",
+      subjectId: selfSubjectId, // أهم شيء
       localUri: selfLocalUri ?? null,
     };
     const rest: Chip[] = deps.map(d => ({
       id: d.id,
       name: d.name,
+      subjectId: (d as any).subjectId ?? d.id, // في حال ما كانت موجودة نستخدم id كحل مؤقت
       localUri: d.localUri,
       relationLabel: CANON_TO_REL[d.relation],
     }));
     return [selfChip, ...rest];
-  }, [deps, selfLocalUri, lang]);
+  }, [deps, selfLocalUri, lang, selfSubjectId]);
 
-  /* ===== Reminders state (من نسخة خويّك) ===== */
+  /* ===== Reminders state ===== */
   const [items, setItems] = useState<ReminderUI[]>([]);
   const [loadingReminders, setLoadingReminders] = useState(false);
 
@@ -137,18 +167,39 @@ export default function HomeScreen() {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   };
 
-  // plannedAtLocal ممكن يجي "yyyy-MM-dd HH:mm"
-  const formatToLocaleTime = (source: string) => {
-    const m = source?.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
-    let date: Date | null = null;
-    if (m) {
-      const [_, y, mo, d, hh, mm] = m;
-      date = new Date(Number(y), Number(mo) - 1, Number(d), Number(hh), Number(mm), 0, 0);
-    } else {
-      const tryIso = new Date(source);
-      if (!isNaN(tryIso as any)) date = tryIso;
+  // تحويل نص التاريخ القادم من API إلى Date (نجرّب المحلي أول)
+  const parsePlannedDate = (localStr?: string, utcStr?: string): Date | null => {
+    if (localStr) {
+      const m = localStr.match(
+        /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/
+      );
+      if (m) {
+        const [, y, mo, d, hh, mm, ss] = m;
+        const dt = new Date(
+          Number(y),
+          Number(mo) - 1,
+          Number(d),
+          Number(hh),
+          Number(mm),
+          ss ? Number(ss) : 0,
+          0
+        );
+        if (!isNaN(dt.getTime())) return dt;
+      }
     }
-    if (!date) return source || "";
+    if (utcStr) {
+      const iso = new Date(utcStr);
+      if (!isNaN(iso.getTime())) return iso;
+    }
+    return null;
+  };
+
+  // للعرض فقط
+  const formatToLocaleTime = (source: string) => {
+    // نحاول كلوكال أولاً
+    const parsedLocal = parsePlannedDate(source, undefined);
+    const date = parsedLocal ?? new Date(source);
+    if (isNaN(date.getTime())) return source || "";
 
     if (lang === "ar") {
       let h = date.getHours();
@@ -173,29 +224,59 @@ export default function HomeScreen() {
     return PILL;
   };
 
-  const loadReminders = useCallback(async () => {
+  /** تحميل التذكيرات (للـ subjectId المحدد) + إعادة جدولة الإشعارات */
+  const loadReminders = useCallback(async (explicitSubjectId?: string) => {
     setLoadingReminders(true);
     try {
-      const subjectId = await getSelfSubjectIdCached();
-      if (!subjectId) { setItems([]); setLoadingReminders(false); return; }
+      const sid = explicitSubjectId ?? selectedSubjectId ?? selfSubjectId;
+      if (!sid) {
+        setItems([]);
+        await cancelAllScheduledNotifications();
+        setLoadingReminders(false);
+        return;
+      }
 
-      const resp: RemindersResponse = await getReminders({ subjectId, date: todayYmd() });
+      const resp: RemindersResponse = await getReminders({ subjectId: sid, date: todayYmd() });
 
-      const mapped: ReminderUI[] = (resp.reminders || []).map(r => {
+      const mapped: ReminderUI[] = (resp.reminders || []).map((r) => {
         const title = r.medication?.name || (lang === "ar" ? "دواء" : "Medication");
         const sub = r.medication?.dosage?.trim()
           ? r.medication.dosage.trim()
-          : (r.medication?.instructions?.trim() ?? "");
+          : r.medication?.instructions?.trim() ?? "";
+        const at = parsePlannedDate(r.plannedAtLocal, r.plannedAtUtc);
+
         return {
           id: r.doseId,
           title,
           subtitle: sub,
           icon: chooseIcon(title, sub),
           time: formatToLocaleTime(r.plannedAtLocal || r.plannedAtUtc),
+          at,
           status: r.status,
         };
       });
+
       setItems(mapped);
+
+      // ✨ جدولة إشعارات الجرعات القادمة لهذا الـ subject فقط
+      try {
+        await cancelAllScheduledNotifications();
+        const now = new Date();
+
+        await Promise.all(
+          mapped
+            .filter(m => m.at && m.status !== "taken" && m.at.getTime() > now.getTime())
+            .map(m =>
+              scheduleLocalNotificationAt(
+                m.at as Date,
+                lang === "ar" ? `حان موعد ${m.title}` : `Time to take ${m.title}`,
+                lang === "ar" ? "لا تنسَ أخذ جرعتك الآن." : "Don't forget to take your dose now."
+              )
+            )
+        );
+      } catch (e) {
+        console.warn("Failed to schedule notifications:", e);
+      }
     } catch (e: any) {
       console.warn("Failed to load reminders:", e?.message || e);
       Alert.alert(lang === "ar" ? "خطأ" : "Error",
@@ -203,15 +284,20 @@ export default function HomeScreen() {
     } finally {
       setLoadingReminders(false);
     }
-  }, [lang]);
+  }, [lang, selectedSubjectId, selfSubjectId]);
 
-  useEffect(() => { loadReminders(); }, [loadReminders]);
+  // أول تحميل بعد تحديد selfSubjectId
+  useEffect(() => {
+    if (selfSubjectId && selectedSubjectId) { loadReminders(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selfSubjectId, selectedSubjectId]);
 
   const handleTaken = async (r: ReminderUI) => {
     if (r.status === "taken") return;
     try {
       await updateDoseStatus({ id: r.id, status: "taken" });
       setItems(prev => prev.map(x => (x.id === r.id ? { ...x, status: "taken" } : x)));
+      // لا نعيد الجدولة هنا
     } catch (e: any) {
       console.warn("Failed to mark taken:", e?.message || e);
       Alert.alert(lang === "ar" ? "خطأ" : "Error",
@@ -230,6 +316,13 @@ export default function HomeScreen() {
     if (first) return [first];
     return lang === "ar" ? "ضيف" : "Guest";
   }, [user, lang]);
+
+  /** اختيار شيب */
+  const onSelectChip = useCallback(async (chip: Chip) => {
+    if (!chip.subjectId) return; // لو ما عنده subjectId نتجاهله
+    setSelectedSubjectId(chip.subjectId);
+    await loadReminders(chip.subjectId);
+  }, [loadReminders]);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -252,7 +345,7 @@ export default function HomeScreen() {
           </View>
         </ImageBackground>
 
-        {/* Dependents strip (قابل للتحديث بسحب) */}
+        {/* Dependents strip */}
         <View style={styles.familyStrip}>
           <FlatList
             data={chips}
@@ -268,23 +361,28 @@ export default function HomeScreen() {
                 {lang === "ar" ? "لا يوجد تابعون بعد" : "No dependents yet"}
               </Text>
             }
-            renderItem={({ item }) => (
-              <View style={styles.familyItem}>
-                <View style={styles.familyAvatarWrap}>
-                  <Image
-                    source={item.localUri ? { uri: item.localUri } : AVATAR}
-                    style={styles.familyAvatar}
-                    onError={() => {}}
-                  />
-                </View>
-                <Text style={styles.familyName} numberOfLines={1}>{item.name}</Text>
-                {!!item.relationLabel && (
-                  <Text style={[styles.familyName, { color: "#6C737F", fontSize: 11 }]} numberOfLines={1}>
-                    {item.relationLabel}
-                  </Text>
-                )}
-              </View>
-            )}
+            renderItem={({ item }) => {
+              const isSelected = !!item.subjectId && item.subjectId === selectedSubjectId;
+              return (
+                <TouchableOpacity onPress={() => onSelectChip(item)} activeOpacity={0.8}>
+                  <View style={[styles.familyItem, isSelected && styles.familyItemSelected]}>
+                    <View style={styles.familyAvatarWrap}>
+                      <Image
+                        source={item.localUri ? { uri: item.localUri } : AVATAR}
+                        style={styles.familyAvatar}
+                        onError={() => {}}
+                      />
+                    </View>
+                    <Text style={styles.familyName} numberOfLines={1}>{item.name}</Text>
+                    {!!item.relationLabel && (
+                      <Text style={[styles.familyName, { color: "#6C737F", fontSize: 11 }]} numberOfLines={1}>
+                        {item.relationLabel}
+                      </Text>
+                    )}
+                  </View>
+                </TouchableOpacity>
+              );
+            }}
           />
         </View>
 
@@ -293,14 +391,15 @@ export default function HomeScreen() {
           <Text style={styles.sectionTitle}>{t("todays_reminders")}</Text>
         </View>
 
-        {/* Reminders list (قابل للتحديث بسحب) */}
+        {/* Reminders list */}
         <ScrollView
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, alignItems: "center" }}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={loadingReminders} onRefresh={loadReminders} />}
+          refreshControl={<RefreshControl refreshing={loadingReminders} onRefresh={() => loadReminders()} />}
         >
           {items.map((r, idx) => (
             <View key={r.id} style={[styles.rxCard, { marginTop: idx === 0 ? 0 : 16 }]}>
+              {/* Top row */}
               <View style={styles.rxTopRow}>
                 <View style={styles.rxIconWrap}>
                   <Image source={r.icon} style={styles.rxIcon} />
@@ -312,8 +411,10 @@ export default function HomeScreen() {
                 </View>
               </View>
 
+              {/* Divider */}
               <View style={styles.rxDivider} />
 
+              {/* Bottom row */}
               <View style={styles.rxBottomRow}>
                 <Text style={styles.rxTime}>{r.time}</Text>
 
@@ -360,6 +461,7 @@ const styles = StyleSheet.create({
   // Dependents strip
   familyStrip: { backgroundColor: "#fff", paddingVertical: 12 },
   familyItem: { width: 66, alignItems: "center" },
+  familyItemSelected: { borderBottomWidth: 3, borderBottomColor: "#0a84ff", paddingBottom: 3 },
   familyAvatarWrap: {
     width: 54, height: 54, borderRadius: 27, padding: 2,
     borderWidth: 2, borderColor: "transparent",
