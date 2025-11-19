@@ -54,7 +54,13 @@ const NEEDLE = require("../assets/images/needle.png");
 
 /* ===== Types ===== */
 type DepItem = DependentRow & { localUri: string | null };
-type Chip = { id: string; name: string; localUri: string | null; relationLabel?: string };
+type Chip = {
+  id: string;
+  name: string;
+  subjectId: string | null; // المهم للتبديل
+  localUri: string | null;
+  relationLabel?: string;
+};
 
 type ReminderUI = {
   id: string;         // doseId
@@ -62,7 +68,7 @@ type ReminderUI = {
   subtitle: string;   // dosage / instructions
   icon: any;          // icon
   time: string;       // formatted time (for display)
-  at: Date | null;    // الفعلي اللي حنستخدمه في الإشعار
+  at: Date | null;    // للجدولة
   status: "pending" | "taken" | "missed" | "skipped";
 };
 
@@ -80,10 +86,7 @@ export default function HomeScreen() {
   useEffect(() => {
     (async () => {
       const token = await AsyncStorage.getItem("auth_token");
-      if (!token) {
-        router.replace("./login");
-        return;
-      }
+      if (!token) { router.replace("./login"); return; }
       await bootstrapAuthHeader();
       if (!user) {
         try {
@@ -98,9 +101,20 @@ export default function HomeScreen() {
   }, []);
 
   // نطلب صلاحية الإشعارات مرة واحدة لما تنفتح الهوم
-  useEffect(() => {
-    ensureNotificationPermissions().catch(() => {});
+  useEffect(() => { ensureNotificationPermissions().catch(() => {}); }, []);
+
+  /* ===== Subject selection (أنا/التابع) ===== */
+  const [selfSubjectId, setSelfSubjectId] = useState<string | null>(null);
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
+
+  const loadSelfAndSelect = useCallback(async () => {
+    const id = await getSelfSubjectIdCached();
+    setSelfSubjectId(id ?? null);
+    // أول مرة نعتمد نفسك كمختار
+    setSelectedSubjectId((prev) => prev ?? (id ?? null));
   }, []);
+
+  useEffect(() => { loadSelfAndSelect(); }, [loadSelfAndSelect]);
 
   /* ===== Dependents strip state ===== */
   const [deps, setDeps] = useState<DepItem[]>([]);
@@ -130,16 +144,18 @@ export default function HomeScreen() {
     const selfChip: Chip = {
       id: "self",
       name: lang === "ar" ? "حسابي" : "Me",
+      subjectId: selfSubjectId, // أهم شيء
       localUri: selfLocalUri ?? null,
     };
     const rest: Chip[] = deps.map(d => ({
       id: d.id,
       name: d.name,
+      subjectId: (d as any).subjectId ?? d.id, // في حال ما كانت موجودة نستخدم id كحل مؤقت
       localUri: d.localUri,
       relationLabel: CANON_TO_REL[d.relation],
     }));
     return [selfChip, ...rest];
-  }, [deps, selfLocalUri, lang]);
+  }, [deps, selfLocalUri, lang, selfSubjectId]);
 
   /* ===== Reminders state ===== */
   const [items, setItems] = useState<ReminderUI[]>([]);
@@ -178,30 +194,25 @@ export default function HomeScreen() {
     return null;
   };
 
-  // لتحويل الوقت للعرض فقط
+  // للعرض فقط
   const formatToLocaleTime = (source: string) => {
-    const parsed = parsePlannedDate(source, undefined);
-    const date = parsed ?? new Date(source);
+    // نحاول كلوكال أولاً
+    const parsedLocal = parsePlannedDate(source, undefined);
+    const date = parsedLocal ?? new Date(source);
     if (isNaN(date.getTime())) return source || "";
 
     if (lang === "ar") {
       let h = date.getHours();
       const min = String(date.getMinutes()).padStart(2, "0");
       const ap = h < 12 ? "صباحًا" : "مساءً";
-      h = h % 12;
-      if (h === 0) h = 12;
+      h = h % 12; if (h === 0) h = 12;
       const toAr = (s: string) =>
-        s
-          .replace(/0/g, "٠").replace(/1/g, "١").replace(/2/g, "٢").replace(/3/g, "٣")
-          .replace(/4/g, "٤").replace(/5/g, "٥").replace(/6/g, "٦").replace(/7/g, "٧")
-          .replace(/8/g, "٨").replace(/9/g, "٩");
+        s.replace(/0/g, "٠").replace(/1/g, "١").replace(/2/g, "٢").replace(/3/g, "٣")
+         .replace(/4/g, "٤").replace(/5/g, "٥").replace(/6/g, "٦").replace(/7/g, "٧")
+         .replace(/8/g, "٨").replace(/9/g, "٩");
       return `${toAr(String(h))}:${toAr(min)} ${ap}`;
     }
-    return new Intl.DateTimeFormat("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    }).format(date);
+    return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true }).format(date);
   };
 
   const chooseIcon = (name: string, dosage?: string) => {
@@ -213,29 +224,25 @@ export default function HomeScreen() {
     return PILL;
   };
 
-  const loadReminders = useCallback(async () => {
+  /** تحميل التذكيرات (للـ subjectId المحدد) + إعادة جدولة الإشعارات */
+  const loadReminders = useCallback(async (explicitSubjectId?: string) => {
     setLoadingReminders(true);
     try {
-      const subjectId = await getSelfSubjectIdCached();
-      if (!subjectId) {
+      const sid = explicitSubjectId ?? selectedSubjectId ?? selfSubjectId;
+      if (!sid) {
         setItems([]);
         await cancelAllScheduledNotifications();
         setLoadingReminders(false);
         return;
       }
 
-      const resp: RemindersResponse = await getReminders({
-        subjectId,
-        date: todayYmd(),
-      });
+      const resp: RemindersResponse = await getReminders({ subjectId: sid, date: todayYmd() });
 
       const mapped: ReminderUI[] = (resp.reminders || []).map((r) => {
-        const title =
-          r.medication?.name || (lang === "ar" ? "دواء" : "Medication");
+        const title = r.medication?.name || (lang === "ar" ? "دواء" : "Medication");
         const sub = r.medication?.dosage?.trim()
           ? r.medication.dosage.trim()
           : r.medication?.instructions?.trim() ?? "";
-
         const at = parsePlannedDate(r.plannedAtLocal, r.plannedAtUtc);
 
         return {
@@ -251,30 +258,19 @@ export default function HomeScreen() {
 
       setItems(mapped);
 
-      // ✨ هنا نسوي إشعارات الجرعات
+      // ✨ جدولة إشعارات الجرعات القادمة لهذا الـ subject فقط
       try {
         await cancelAllScheduledNotifications();
         const now = new Date();
 
         await Promise.all(
           mapped
-            .filter(
-              (m) =>
-                m.at &&
-                m.status !== "taken" &&
-                m.at.getTime() > now.getTime()
-            )
-            .map((m) =>
+            .filter(m => m.at && m.status !== "taken" && m.at.getTime() > now.getTime())
+            .map(m =>
               scheduleLocalNotificationAt(
                 m.at as Date,
-                // عنوان الإشعار
-                lang === "ar"
-                  ? `حان موعد ${m.title}`
-                  : `Time to take ${m.title}`,
-                // جسم الإشعار
-                lang === "ar"
-                  ? "لا تنسَ أخذ جرعتك الآن."
-                  : "Don't forget to take your dose now."
+                lang === "ar" ? `حان موعد ${m.title}` : `Time to take ${m.title}`,
+                lang === "ar" ? "لا تنسَ أخذ جرعتك الآن." : "Don't forget to take your dose now."
               )
             )
         );
@@ -283,46 +279,36 @@ export default function HomeScreen() {
       }
     } catch (e: any) {
       console.warn("Failed to load reminders:", e?.message || e);
-      Alert.alert(
-        lang === "ar" ? "خطأ" : "Error",
-        lang === "ar"
-          ? "تعذر تحميل تذكيرات اليوم."
-          : "Failed to load today's reminders."
-      );
+      Alert.alert(lang === "ar" ? "خطأ" : "Error",
+                  lang === "ar" ? "تعذر تحميل تذكيرات اليوم." : "Failed to load today's reminders.");
     } finally {
       setLoadingReminders(false);
     }
-  }, [lang]);
+  }, [lang, selectedSubjectId, selfSubjectId]);
 
+  // أول تحميل بعد تحديد selfSubjectId
   useEffect(() => {
-    loadReminders();
-  }, [loadReminders]);
+    if (selfSubjectId && selectedSubjectId) { loadReminders(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selfSubjectId, selectedSubjectId]);
 
   const handleTaken = async (r: ReminderUI) => {
     if (r.status === "taken") return;
     try {
       await updateDoseStatus({ id: r.id, status: "taken" });
-      setItems((prev) =>
-        prev.map((x) => (x.id === r.id ? { ...x, status: "taken" } : x))
-      );
-      // مبدئياً ما نعيد جدولة الإشعارات هنا (مقبول كبداية)
+      setItems(prev => prev.map(x => (x.id === r.id ? { ...x, status: "taken" } : x)));
+      // لا نعيد الجدولة هنا
     } catch (e: any) {
       console.warn("Failed to mark taken:", e?.message || e);
-      Alert.alert(
-        lang === "ar" ? "خطأ" : "Error",
-        lang === "ar" ? "تعذر تحديث حالة الجرعة." : "Failed to update dose status."
-      );
+      Alert.alert(lang === "ar" ? "خطأ" : "Error",
+                  lang === "ar" ? "تعذر تحديث حالة الجرعة." : "Failed to update dose status.");
     }
   };
 
   /* ===== Header texts ===== */
   const formattedDate = useMemo(() => {
     const locale = lang === "ar" ? "ar-SA" : "en-US";
-    return new Intl.DateTimeFormat(locale, {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    }).format(new Date());
+    return new Intl.DateTimeFormat(locale, { year: "numeric", month: "long", day: "numeric" }).format(new Date());
   }, [lang]);
 
   const displayName = useMemo(() => {
@@ -331,40 +317,29 @@ export default function HomeScreen() {
     return lang === "ar" ? "ضيف" : "Guest";
   }, [user, lang]);
 
+  /** اختيار شيب */
+  const onSelectChip = useCallback(async (chip: Chip) => {
+    if (!chip.subjectId) return; // لو ما عنده subjectId نتجاهله
+    setSelectedSubjectId(chip.subjectId);
+    await loadReminders(chip.subjectId);
+  }, [loadReminders]);
+
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
-        {Platform.OS === "android" ? (
-          <View style={{ height: StatusBar.currentHeight }} />
-        ) : null}
+        {Platform.OS === "android" ? <View style={{ height: StatusBar.currentHeight }} /> : null}
 
         {/* Header */}
-        <ImageBackground
-          source={HEADER}
-          style={styles.headerBg}
-          imageStyle={styles.headerBgImage}
-        >
+        <ImageBackground source={HEADER} style={styles.headerBg} imageStyle={styles.headerBgImage}>
           <View style={styles.headerOverlay} />
-          <View
-            style={[
-              styles.headerContent,
-              { flexDirection: isRTL ? "row-reverse" : "row" },
-            ]}
-          >
+          <View style={[styles.headerContent, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
             <Image
               source={selfLocalUri ? { uri: selfLocalUri } : AVATAR}
               style={styles.profileImage}
               onError={() => {}}
             />
-            <View
-              style={{
-                marginStart: isRTL ? 0 : 10,
-                marginEnd: isRTL ? 10 : 0,
-              }}
-            >
-              <Text style={styles.welcomeText}>
-                {t("welcome_name", { name: displayName })}
-              </Text>
+            <View style={{ marginStart: isRTL ? 0 : 10, marginEnd: isRTL ? 10 : 0 }}>
+              <Text style={styles.welcomeText}>{t("welcome_name", { name: displayName })}</Text>
               <Text style={styles.dateText}>{formattedDate}</Text>
             </View>
           </View>
@@ -380,95 +355,59 @@ export default function HomeScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ paddingHorizontal: 16 }}
             ItemSeparatorComponent={() => <View style={{ width: 14 }} />}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshingDeps}
-                onRefresh={onRefreshDeps}
-              />
-            }
+            refreshControl={<RefreshControl refreshing={refreshingDeps} onRefresh={onRefreshDeps} />}
             ListEmptyComponent={
               <Text style={{ paddingHorizontal: 16, color: "#6C737F" }}>
                 {lang === "ar" ? "لا يوجد تابعون بعد" : "No dependents yet"}
               </Text>
             }
-            renderItem={({ item }) => (
-              <View style={styles.familyItem}>
-                <View style={styles.familyAvatarWrap}>
-                  <Image
-                    source={item.localUri ? { uri: item.localUri } : AVATAR}
-                    style={styles.familyAvatar}
-                    onError={() => {}}
-                  />
-                </View>
-                <Text style={styles.familyName} numberOfLines={1}>
-                  {item.name}
-                </Text>
-                {!!item.relationLabel && (
-                  <Text
-                    style={[
-                      styles.familyName,
-                      { color: "#6C737F", fontSize: 11 },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {item.relationLabel}
-                  </Text>
-                )}
-              </View>
-            )}
+            renderItem={({ item }) => {
+              const isSelected = !!item.subjectId && item.subjectId === selectedSubjectId;
+              return (
+                <TouchableOpacity onPress={() => onSelectChip(item)} activeOpacity={0.8}>
+                  <View style={[styles.familyItem, isSelected && styles.familyItemSelected]}>
+                    <View style={styles.familyAvatarWrap}>
+                      <Image
+                        source={item.localUri ? { uri: item.localUri } : AVATAR}
+                        style={styles.familyAvatar}
+                        onError={() => {}}
+                      />
+                    </View>
+                    <Text style={styles.familyName} numberOfLines={1}>{item.name}</Text>
+                    {!!item.relationLabel && (
+                      <Text style={[styles.familyName, { color: "#6C737F", fontSize: 11 }]} numberOfLines={1}>
+                        {item.relationLabel}
+                      </Text>
+                    )}
+                  </View>
+                </TouchableOpacity>
+              );
+            }}
           />
         </View>
 
         {/* Title */}
-        <View
-          style={[
-            styles.sectionHeader,
-            { alignItems: isRTL ? "flex-end" : "flex-start" },
-          ]}
-        >
+        <View style={[styles.sectionHeader, { alignItems: isRTL ? "flex-end" : "flex-start" }]}>
           <Text style={styles.sectionTitle}>{t("todays_reminders")}</Text>
         </View>
 
         {/* Reminders list */}
         <ScrollView
-          contentContainerStyle={{
-            paddingHorizontal: 16,
-            paddingBottom: 24,
-            alignItems: "center",
-          }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, alignItems: "center" }}
           showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={loadingReminders}
-              onRefresh={loadReminders}
-            />
-          }
+          refreshControl={<RefreshControl refreshing={loadingReminders} onRefresh={() => loadReminders()} />}
         >
           {items.map((r, idx) => (
-            <View
-              key={r.id}
-              style={[styles.rxCard, { marginTop: idx === 0 ? 0 : 16 }]}
-            >
+            <View key={r.id} style={[styles.rxCard, { marginTop: idx === 0 ? 0 : 16 }]}>
               {/* Top row */}
               <View style={styles.rxTopRow}>
                 <View style={styles.rxIconWrap}>
                   <Image source={r.icon} style={styles.rxIcon} />
                 </View>
 
-                <View
-                  style={[
-                    styles.rxTexts,
-                    { alignItems: isRTL ? "flex-end" : "flex-start" },
-                  ]}
-                >
-                  <Text style={styles.rxTitle} numberOfLines={1}>
-                    {r.title}
-                  </Text>
-                  {!!r.subtitle && (
-                    <Text style={styles.rxSubtitle} numberOfLines={1}>
-                      {r.subtitle}
-                    </Text>
-                  )}
+                <View style={[styles.rxTexts, { alignItems: isRTL ? "flex-end" : "flex-start" }]}>
+                  <Text style={styles.rxTitle} numberOfLines={1}>{r.title}</Text>
+                  {!!r.subtitle && <Text style={styles.rxSubtitle} numberOfLines={1}>{r.subtitle}</Text>}
                 </View>
               </View>
 
@@ -480,24 +419,13 @@ export default function HomeScreen() {
                 <Text style={styles.rxTime}>{r.time}</Text>
 
                 <TouchableOpacity
-                  style={[
-                    styles.rxTakeBtn,
-                    r.status === "taken" && styles.rxTakeBtnDone,
-                  ]}
+                  style={[styles.rxTakeBtn, r.status === "taken" && styles.rxTakeBtnDone]}
                   onPress={() => handleTaken(r)}
                   disabled={r.status === "taken"}
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 >
-                  <Text
-                    style={styles.rxTakeBtnText}
-                    numberOfLines={1}
-                    allowFontScaling={false}
-                  >
-                    {r.status === "taken"
-                      ? lang === "ar"
-                        ? "✓ تم الأخذ"
-                        : "✓ Taken"
-                      : t("taken")}
+                  <Text style={styles.rxTakeBtnText} numberOfLines={1} allowFontScaling={false}>
+                    {r.status === "taken" ? (lang === "ar" ? "✓ تم الأخذ" : "✓ Taken") : t("taken")}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -506,9 +434,7 @@ export default function HomeScreen() {
 
           {!loadingReminders && items.length === 0 && (
             <Text style={{ marginTop: 12, color: "#6b7280" }}>
-              {lang === "ar"
-                ? "لا توجد تذكيرات اليوم"
-                : "No reminders for today"}
+              {lang === "ar" ? "لا توجد تذكيرات اليوم" : "No reminders for today"}
             </Text>
           )}
         </ScrollView>
@@ -526,34 +452,20 @@ const styles = StyleSheet.create({
   // Header
   headerBg: { height: 180, justifyContent: "flex-end" },
   headerBgImage: { resizeMode: "cover" },
-  headerOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.25)",
-  },
+  headerOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.25)" },
   headerContent: { alignItems: "center", padding: 16 },
-  profileImage: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    borderWidth: 2,
-    borderColor: "#fff",
-  },
+  profileImage: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: "#fff" },
   welcomeText: { color: "#fff", fontSize: 18, fontWeight: "600" },
   dateText: { color: "#f1f1f1", fontSize: 13, marginTop: 4, opacity: 0.9 },
 
   // Dependents strip
   familyStrip: { backgroundColor: "#fff", paddingVertical: 12 },
   familyItem: { width: 66, alignItems: "center" },
+  familyItemSelected: { borderBottomWidth: 3, borderBottomColor: "#0a84ff", paddingBottom: 3 },
   familyAvatarWrap: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    padding: 2,
-    borderWidth: 2,
-    borderColor: "transparent",
-    backgroundColor: "#f1f5f9",
-    justifyContent: "center",
-    alignItems: "center",
+    width: 54, height: 54, borderRadius: 27, padding: 2,
+    borderWidth: 2, borderColor: "transparent",
+    backgroundColor: "#f1f5f9", justifyContent: "center", alignItems: "center",
   },
   familyAvatar: { width: 46, height: 46, borderRadius: 23 },
   familyName: { marginTop: 6, fontSize: 12, color: "#333" },
@@ -564,70 +476,30 @@ const styles = StyleSheet.create({
 
   // Cards
   rxCard: {
-    width: 327,
-    height: 148,
-    backgroundColor: "#fff",
-    borderRadius: CARD_RADIUS,
-    borderWidth: 1,
-    borderColor: "#e4e4e7",
-    shadowColor: "#000",
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
-    paddingHorizontal: 12,
-    paddingTop: 12,
-    paddingBottom: 12,
+    width: 327, height: 148, backgroundColor: "#fff",
+    borderRadius: CARD_RADIUS, borderWidth: 1, borderColor: "#e4e4e7",
+    shadowColor: "#000", shadowOpacity: 0.04, shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 }, elevation: 1,
+    paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12,
   },
   rxTopRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   rxIconWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: 12,
-    backgroundColor: "#f3f4f6",
-    alignItems: "center",
-    justifyContent: "center",
+    width: 72, height: 72, borderRadius: 12, backgroundColor: "#f3f4f6",
+    alignItems: "center", justifyContent: "center",
   },
-  rxIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 12,
-    resizeMode: "cover",
-  },
+  rxIcon: { width: 72, height: 72, borderRadius: 12, resizeMode: "cover" },
   rxTexts: { flex: 1 },
   rxTitle: { fontSize: 18, fontWeight: "700", color: "#111827" },
   rxSubtitle: { fontSize: 12, color: "#0a84ff", marginTop: 6 },
-  rxDivider: {
-    height: 1,
-    backgroundColor: "#e4e4e7",
-    marginTop: 10,
-    marginBottom: 10,
-  },
-  rxBottomRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    minHeight: 36,
-  },
+  rxDivider: { height: 1, backgroundColor: "#e4e4e7", marginTop: 10, marginBottom: 10 },
+  rxBottomRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 36 },
   rxTime: { fontSize: 16, color: "#111827", fontWeight: "700" },
 
   rxTakeBtn: {
-    height: 36,
-    minWidth: 96,
-    paddingHorizontal: 16,
-    backgroundColor: "#0a84ff",
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    alignSelf: "center",
-    flexShrink: 0,
+    height: 36, minWidth: 96, paddingHorizontal: 16,
+    backgroundColor: "#0a84ff", borderRadius: 18,
+    alignItems: "center", justifyContent: "center", alignSelf: "center", flexShrink: 0,
   },
   rxTakeBtnDone: { backgroundColor: "#22c55e" },
-  rxTakeBtnText: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#fff",
-    includeFontPadding: false,
-    textAlignVertical: "center",
-  },
+  rxTakeBtnText: { fontSize: 14, fontWeight: "700", color: "#fff", includeFontPadding: false, textAlignVertical: "center" },
 });
