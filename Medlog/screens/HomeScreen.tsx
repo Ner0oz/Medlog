@@ -15,6 +15,12 @@ import {
   RefreshControl,
   Alert,
 } from "react-native";
+import {
+  ensureNotificationPermissions,
+  scheduleLocalNotificationAt,
+  cancelAllScheduledNotifications,
+} from "../services/notifications";
+
 import { getInitialLang, setLocale, t } from "../i18n";
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -23,16 +29,15 @@ import { bootstrapAuthHeader } from "../services/auth";
 import { getProfile } from "../services/profile";
 import { useAvatarCache } from "../init/AvatarBootGate";
 
-/* ====== Dependents (من نسختك) ====== */
+/* ====== Dependents ====== */
 import {
-  fetchDependents,            // (موجود لو احتجناه لاحقًا)
   CANON_TO_REL,
   type DependentRow,
 } from "../services/dependents";
 import { cacheMany } from "../services/avatarCache";
 import { getDependentsCached } from "../services/dependentsCache";
 
-/* ====== Reminders (من نسخة خويّك) ====== */
+/* ====== Reminders API ====== */
 import {
   getReminders,
   type RemindersResponse,
@@ -56,7 +61,8 @@ type ReminderUI = {
   title: string;      // medication.name
   subtitle: string;   // dosage / instructions
   icon: any;          // icon
-  time: string;       // formatted time (local)
+  time: string;       // formatted time (for display)
+  at: Date | null;    // الفعلي اللي حنستخدمه في الإشعار
   status: "pending" | "taken" | "missed" | "skipped";
 };
 
@@ -74,7 +80,10 @@ export default function HomeScreen() {
   useEffect(() => {
     (async () => {
       const token = await AsyncStorage.getItem("auth_token");
-      if (!token) { router.replace("./login"); return; }
+      if (!token) {
+        router.replace("./login");
+        return;
+      }
       await bootstrapAuthHeader();
       if (!user) {
         try {
@@ -88,7 +97,12 @@ export default function HomeScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* ===== Dependents strip state (من نسختك) ===== */
+  // نطلب صلاحية الإشعارات مرة واحدة لما تنفتح الهوم
+  useEffect(() => {
+    ensureNotificationPermissions().catch(() => {});
+  }, []);
+
+  /* ===== Dependents strip state ===== */
   const [deps, setDeps] = useState<DepItem[]>([]);
   const [refreshingDeps, setRefreshingDeps] = useState(false);
 
@@ -127,7 +141,7 @@ export default function HomeScreen() {
     return [selfChip, ...rest];
   }, [deps, selfLocalUri, lang]);
 
-  /* ===== Reminders state (من نسخة خويّك) ===== */
+  /* ===== Reminders state ===== */
   const [items, setItems] = useState<ReminderUI[]>([]);
   const [loadingReminders, setLoadingReminders] = useState(false);
 
@@ -137,31 +151,57 @@ export default function HomeScreen() {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   };
 
-  // plannedAtLocal ممكن يجي "yyyy-MM-dd HH:mm"
-  const formatToLocaleTime = (source: string) => {
-    const m = source?.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
-    let date: Date | null = null;
-    if (m) {
-      const [_, y, mo, d, hh, mm] = m;
-      date = new Date(Number(y), Number(mo) - 1, Number(d), Number(hh), Number(mm), 0, 0);
-    } else {
-      const tryIso = new Date(source);
-      if (!isNaN(tryIso as any)) date = tryIso;
+  // تحويل نص التاريخ القادم من API إلى Date (نجرّب المحلي أول)
+  const parsePlannedDate = (localStr?: string, utcStr?: string): Date | null => {
+    if (localStr) {
+      const m = localStr.match(
+        /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/
+      );
+      if (m) {
+        const [, y, mo, d, hh, mm, ss] = m;
+        const dt = new Date(
+          Number(y),
+          Number(mo) - 1,
+          Number(d),
+          Number(hh),
+          Number(mm),
+          ss ? Number(ss) : 0,
+          0
+        );
+        if (!isNaN(dt.getTime())) return dt;
+      }
     }
-    if (!date) return source || "";
+    if (utcStr) {
+      const iso = new Date(utcStr);
+      if (!isNaN(iso.getTime())) return iso;
+    }
+    return null;
+  };
+
+  // لتحويل الوقت للعرض فقط
+  const formatToLocaleTime = (source: string) => {
+    const parsed = parsePlannedDate(source, undefined);
+    const date = parsed ?? new Date(source);
+    if (isNaN(date.getTime())) return source || "";
 
     if (lang === "ar") {
       let h = date.getHours();
       const min = String(date.getMinutes()).padStart(2, "0");
       const ap = h < 12 ? "صباحًا" : "مساءً";
-      h = h % 12; if (h === 0) h = 12;
+      h = h % 12;
+      if (h === 0) h = 12;
       const toAr = (s: string) =>
-        s.replace(/0/g, "٠").replace(/1/g, "١").replace(/2/g, "٢").replace(/3/g, "٣")
-         .replace(/4/g, "٤").replace(/5/g, "٥").replace(/6/g, "٦").replace(/7/g, "٧")
-         .replace(/8/g, "٨").replace(/9/g, "٩");
+        s
+          .replace(/0/g, "٠").replace(/1/g, "١").replace(/2/g, "٢").replace(/3/g, "٣")
+          .replace(/4/g, "٤").replace(/5/g, "٥").replace(/6/g, "٦").replace(/7/g, "٧")
+          .replace(/8/g, "٨").replace(/9/g, "٩");
       return `${toAr(String(h))}:${toAr(min)} ${ap}`;
     }
-    return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true }).format(date);
+    return new Intl.DateTimeFormat("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    }).format(date);
   };
 
   const chooseIcon = (name: string, dosage?: string) => {
@@ -177,52 +217,112 @@ export default function HomeScreen() {
     setLoadingReminders(true);
     try {
       const subjectId = await getSelfSubjectIdCached();
-      if (!subjectId) { setItems([]); setLoadingReminders(false); return; }
+      if (!subjectId) {
+        setItems([]);
+        await cancelAllScheduledNotifications();
+        setLoadingReminders(false);
+        return;
+      }
 
-      const resp: RemindersResponse = await getReminders({ subjectId, date: todayYmd() });
+      const resp: RemindersResponse = await getReminders({
+        subjectId,
+        date: todayYmd(),
+      });
 
-      const mapped: ReminderUI[] = (resp.reminders || []).map(r => {
-        const title = r.medication?.name || (lang === "ar" ? "دواء" : "Medication");
+      const mapped: ReminderUI[] = (resp.reminders || []).map((r) => {
+        const title =
+          r.medication?.name || (lang === "ar" ? "دواء" : "Medication");
         const sub = r.medication?.dosage?.trim()
           ? r.medication.dosage.trim()
-          : (r.medication?.instructions?.trim() ?? "");
+          : r.medication?.instructions?.trim() ?? "";
+
+        const at = parsePlannedDate(r.plannedAtLocal, r.plannedAtUtc);
+
         return {
           id: r.doseId,
           title,
           subtitle: sub,
           icon: chooseIcon(title, sub),
           time: formatToLocaleTime(r.plannedAtLocal || r.plannedAtUtc),
+          at,
           status: r.status,
         };
       });
+
       setItems(mapped);
+
+      // ✨ هنا نسوي إشعارات الجرعات
+      try {
+        await cancelAllScheduledNotifications();
+        const now = new Date();
+
+        await Promise.all(
+          mapped
+            .filter(
+              (m) =>
+                m.at &&
+                m.status !== "taken" &&
+                m.at.getTime() > now.getTime()
+            )
+            .map((m) =>
+              scheduleLocalNotificationAt(
+                m.at as Date,
+                // عنوان الإشعار
+                lang === "ar"
+                  ? `حان موعد ${m.title}`
+                  : `Time to take ${m.title}`,
+                // جسم الإشعار
+                lang === "ar"
+                  ? "لا تنسَ أخذ جرعتك الآن."
+                  : "Don't forget to take your dose now."
+              )
+            )
+        );
+      } catch (e) {
+        console.warn("Failed to schedule notifications:", e);
+      }
     } catch (e: any) {
       console.warn("Failed to load reminders:", e?.message || e);
-      Alert.alert(lang === "ar" ? "خطأ" : "Error",
-                  lang === "ar" ? "تعذر تحميل تذكيرات اليوم." : "Failed to load today's reminders.");
+      Alert.alert(
+        lang === "ar" ? "خطأ" : "Error",
+        lang === "ar"
+          ? "تعذر تحميل تذكيرات اليوم."
+          : "Failed to load today's reminders."
+      );
     } finally {
       setLoadingReminders(false);
     }
   }, [lang]);
 
-  useEffect(() => { loadReminders(); }, [loadReminders]);
+  useEffect(() => {
+    loadReminders();
+  }, [loadReminders]);
 
   const handleTaken = async (r: ReminderUI) => {
     if (r.status === "taken") return;
     try {
       await updateDoseStatus({ id: r.id, status: "taken" });
-      setItems(prev => prev.map(x => (x.id === r.id ? { ...x, status: "taken" } : x)));
+      setItems((prev) =>
+        prev.map((x) => (x.id === r.id ? { ...x, status: "taken" } : x))
+      );
+      // مبدئياً ما نعيد جدولة الإشعارات هنا (مقبول كبداية)
     } catch (e: any) {
       console.warn("Failed to mark taken:", e?.message || e);
-      Alert.alert(lang === "ar" ? "خطأ" : "Error",
-                  lang === "ar" ? "تعذر تحديث حالة الجرعة." : "Failed to update dose status.");
+      Alert.alert(
+        lang === "ar" ? "خطأ" : "Error",
+        lang === "ar" ? "تعذر تحديث حالة الجرعة." : "Failed to update dose status."
+      );
     }
   };
 
   /* ===== Header texts ===== */
   const formattedDate = useMemo(() => {
     const locale = lang === "ar" ? "ar-SA" : "en-US";
-    return new Intl.DateTimeFormat(locale, { year: "numeric", month: "long", day: "numeric" }).format(new Date());
+    return new Intl.DateTimeFormat(locale, {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    }).format(new Date());
   }, [lang]);
 
   const displayName = useMemo(() => {
@@ -234,25 +334,43 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
-        {Platform.OS === "android" ? <View style={{ height: StatusBar.currentHeight }} /> : null}
+        {Platform.OS === "android" ? (
+          <View style={{ height: StatusBar.currentHeight }} />
+        ) : null}
 
         {/* Header */}
-        <ImageBackground source={HEADER} style={styles.headerBg} imageStyle={styles.headerBgImage}>
+        <ImageBackground
+          source={HEADER}
+          style={styles.headerBg}
+          imageStyle={styles.headerBgImage}
+        >
           <View style={styles.headerOverlay} />
-          <View style={[styles.headerContent, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
+          <View
+            style={[
+              styles.headerContent,
+              { flexDirection: isRTL ? "row-reverse" : "row" },
+            ]}
+          >
             <Image
               source={selfLocalUri ? { uri: selfLocalUri } : AVATAR}
               style={styles.profileImage}
               onError={() => {}}
             />
-            <View style={{ marginStart: isRTL ? 0 : 10, marginEnd: isRTL ? 10 : 0 }}>
-              <Text style={styles.welcomeText}>{t("welcome_name", { name: displayName })}</Text>
+            <View
+              style={{
+                marginStart: isRTL ? 0 : 10,
+                marginEnd: isRTL ? 10 : 0,
+              }}
+            >
+              <Text style={styles.welcomeText}>
+                {t("welcome_name", { name: displayName })}
+              </Text>
               <Text style={styles.dateText}>{formattedDate}</Text>
             </View>
           </View>
         </ImageBackground>
 
-        {/* Dependents strip (قابل للتحديث بسحب) */}
+        {/* Dependents strip */}
         <View style={styles.familyStrip}>
           <FlatList
             data={chips}
@@ -262,7 +380,12 @@ export default function HomeScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ paddingHorizontal: 16 }}
             ItemSeparatorComponent={() => <View style={{ width: 14 }} />}
-            refreshControl={<RefreshControl refreshing={refreshingDeps} onRefresh={onRefreshDeps} />}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshingDeps}
+                onRefresh={onRefreshDeps}
+              />
+            }
             ListEmptyComponent={
               <Text style={{ paddingHorizontal: 16, color: "#6C737F" }}>
                 {lang === "ar" ? "لا يوجد تابعون بعد" : "No dependents yet"}
@@ -277,9 +400,17 @@ export default function HomeScreen() {
                     onError={() => {}}
                   />
                 </View>
-                <Text style={styles.familyName} numberOfLines={1}>{item.name}</Text>
+                <Text style={styles.familyName} numberOfLines={1}>
+                  {item.name}
+                </Text>
                 {!!item.relationLabel && (
-                  <Text style={[styles.familyName, { color: "#6C737F", fontSize: 11 }]} numberOfLines={1}>
+                  <Text
+                    style={[
+                      styles.familyName,
+                      { color: "#6C737F", fontSize: 11 },
+                    ]}
+                    numberOfLines={1}
+                  >
                     {item.relationLabel}
                   </Text>
                 )}
@@ -289,42 +420,84 @@ export default function HomeScreen() {
         </View>
 
         {/* Title */}
-        <View style={[styles.sectionHeader, { alignItems: isRTL ? "flex-end" : "flex-start" }]}>
+        <View
+          style={[
+            styles.sectionHeader,
+            { alignItems: isRTL ? "flex-end" : "flex-start" },
+          ]}
+        >
           <Text style={styles.sectionTitle}>{t("todays_reminders")}</Text>
         </View>
 
-        {/* Reminders list (قابل للتحديث بسحب) */}
+        {/* Reminders list */}
         <ScrollView
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, alignItems: "center" }}
+          contentContainerStyle={{
+            paddingHorizontal: 16,
+            paddingBottom: 24,
+            alignItems: "center",
+          }}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={loadingReminders} onRefresh={loadReminders} />}
+          refreshControl={
+            <RefreshControl
+              refreshing={loadingReminders}
+              onRefresh={loadReminders}
+            />
+          }
         >
           {items.map((r, idx) => (
-            <View key={r.id} style={[styles.rxCard, { marginTop: idx === 0 ? 0 : 16 }]}>
+            <View
+              key={r.id}
+              style={[styles.rxCard, { marginTop: idx === 0 ? 0 : 16 }]}
+            >
+              {/* Top row */}
               <View style={styles.rxTopRow}>
                 <View style={styles.rxIconWrap}>
                   <Image source={r.icon} style={styles.rxIcon} />
                 </View>
 
-                <View style={[styles.rxTexts, { alignItems: isRTL ? "flex-end" : "flex-start" }]}>
-                  <Text style={styles.rxTitle} numberOfLines={1}>{r.title}</Text>
-                  {!!r.subtitle && <Text style={styles.rxSubtitle} numberOfLines={1}>{r.subtitle}</Text>}
+                <View
+                  style={[
+                    styles.rxTexts,
+                    { alignItems: isRTL ? "flex-end" : "flex-start" },
+                  ]}
+                >
+                  <Text style={styles.rxTitle} numberOfLines={1}>
+                    {r.title}
+                  </Text>
+                  {!!r.subtitle && (
+                    <Text style={styles.rxSubtitle} numberOfLines={1}>
+                      {r.subtitle}
+                    </Text>
+                  )}
                 </View>
               </View>
 
+              {/* Divider */}
               <View style={styles.rxDivider} />
 
+              {/* Bottom row */}
               <View style={styles.rxBottomRow}>
                 <Text style={styles.rxTime}>{r.time}</Text>
 
                 <TouchableOpacity
-                  style={[styles.rxTakeBtn, r.status === "taken" && styles.rxTakeBtnDone]}
+                  style={[
+                    styles.rxTakeBtn,
+                    r.status === "taken" && styles.rxTakeBtnDone,
+                  ]}
                   onPress={() => handleTaken(r)}
                   disabled={r.status === "taken"}
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 >
-                  <Text style={styles.rxTakeBtnText} numberOfLines={1} allowFontScaling={false}>
-                    {r.status === "taken" ? (lang === "ar" ? "✓ تم الأخذ" : "✓ Taken") : t("taken")}
+                  <Text
+                    style={styles.rxTakeBtnText}
+                    numberOfLines={1}
+                    allowFontScaling={false}
+                  >
+                    {r.status === "taken"
+                      ? lang === "ar"
+                        ? "✓ تم الأخذ"
+                        : "✓ Taken"
+                      : t("taken")}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -333,7 +506,9 @@ export default function HomeScreen() {
 
           {!loadingReminders && items.length === 0 && (
             <Text style={{ marginTop: 12, color: "#6b7280" }}>
-              {lang === "ar" ? "لا توجد تذكيرات اليوم" : "No reminders for today"}
+              {lang === "ar"
+                ? "لا توجد تذكيرات اليوم"
+                : "No reminders for today"}
             </Text>
           )}
         </ScrollView>
@@ -351,9 +526,18 @@ const styles = StyleSheet.create({
   // Header
   headerBg: { height: 180, justifyContent: "flex-end" },
   headerBgImage: { resizeMode: "cover" },
-  headerOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.25)" },
+  headerOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.25)",
+  },
   headerContent: { alignItems: "center", padding: 16 },
-  profileImage: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: "#fff" },
+  profileImage: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: 2,
+    borderColor: "#fff",
+  },
   welcomeText: { color: "#fff", fontSize: 18, fontWeight: "600" },
   dateText: { color: "#f1f1f1", fontSize: 13, marginTop: 4, opacity: 0.9 },
 
@@ -361,9 +545,15 @@ const styles = StyleSheet.create({
   familyStrip: { backgroundColor: "#fff", paddingVertical: 12 },
   familyItem: { width: 66, alignItems: "center" },
   familyAvatarWrap: {
-    width: 54, height: 54, borderRadius: 27, padding: 2,
-    borderWidth: 2, borderColor: "transparent",
-    backgroundColor: "#f1f5f9", justifyContent: "center", alignItems: "center",
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    padding: 2,
+    borderWidth: 2,
+    borderColor: "transparent",
+    backgroundColor: "#f1f5f9",
+    justifyContent: "center",
+    alignItems: "center",
   },
   familyAvatar: { width: 46, height: 46, borderRadius: 23 },
   familyName: { marginTop: 6, fontSize: 12, color: "#333" },
@@ -374,30 +564,70 @@ const styles = StyleSheet.create({
 
   // Cards
   rxCard: {
-    width: 327, height: 148, backgroundColor: "#fff",
-    borderRadius: CARD_RADIUS, borderWidth: 1, borderColor: "#e4e4e7",
-    shadowColor: "#000", shadowOpacity: 0.04, shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 }, elevation: 1,
-    paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12,
+    width: 327,
+    height: 148,
+    backgroundColor: "#fff",
+    borderRadius: CARD_RADIUS,
+    borderWidth: 1,
+    borderColor: "#e4e4e7",
+    shadowColor: "#000",
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 12,
   },
   rxTopRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   rxIconWrap: {
-    width: 72, height: 72, borderRadius: 12, backgroundColor: "#f3f4f6",
-    alignItems: "center", justifyContent: "center",
+    width: 72,
+    height: 72,
+    borderRadius: 12,
+    backgroundColor: "#f3f4f6",
+    alignItems: "center",
+    justifyContent: "center",
   },
-  rxIcon: { width: 72, height: 72, borderRadius: 12, resizeMode: "cover" },
+  rxIcon: {
+    width: 72,
+    height: 72,
+    borderRadius: 12,
+    resizeMode: "cover",
+  },
   rxTexts: { flex: 1 },
   rxTitle: { fontSize: 18, fontWeight: "700", color: "#111827" },
   rxSubtitle: { fontSize: 12, color: "#0a84ff", marginTop: 6 },
-  rxDivider: { height: 1, backgroundColor: "#e4e4e7", marginTop: 10, marginBottom: 10 },
-  rxBottomRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 36 },
+  rxDivider: {
+    height: 1,
+    backgroundColor: "#e4e4e7",
+    marginTop: 10,
+    marginBottom: 10,
+  },
+  rxBottomRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    minHeight: 36,
+  },
   rxTime: { fontSize: 16, color: "#111827", fontWeight: "700" },
 
   rxTakeBtn: {
-    height: 36, minWidth: 96, paddingHorizontal: 16,
-    backgroundColor: "#0a84ff", borderRadius: 18,
-    alignItems: "center", justifyContent: "center", alignSelf: "center", flexShrink: 0,
+    height: 36,
+    minWidth: 96,
+    paddingHorizontal: 16,
+    backgroundColor: "#0a84ff",
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "center",
+    flexShrink: 0,
   },
   rxTakeBtnDone: { backgroundColor: "#22c55e" },
-  rxTakeBtnText: { fontSize: 14, fontWeight: "700", color: "#fff", includeFontPadding: false, textAlignVertical: "center" },
+  rxTakeBtnText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#fff",
+    includeFontPadding: false,
+    textAlignVertical: "center",
+  },
 });
