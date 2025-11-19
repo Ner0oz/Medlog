@@ -39,15 +39,6 @@ function TopBar({
   return (
     <View style={styles.topBar}>
       <View style={styles.topCircleBig} />
-      <View style={styles.greetingWrap}>
-        <Text style={styles.greeting}>
-          Hello {name} <Text>👋</Text>
-        </Text>
-      </View>
-      <Image
-        source={avatarUri ? { uri: avatarUri } : require('../assets/images/avatar.png')}
-        style={styles.avatar}
-      />
     </View>
   );
 }
@@ -236,21 +227,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#FFFFFF',
   },
-  greetingWrap: {
-    alignSelf: 'flex-end',
-    marginRight: scale(50),
-    top: scale(18),
-  },
-  greeting: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#111827',
-    textAlign: 'right',
-    writingDirection: 'rtl',
-    textShadowColor: 'rgba(0,0,0,0.25)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 6,
-  },
+
 
   /* ---------- List ---------- */
   listContent: {
