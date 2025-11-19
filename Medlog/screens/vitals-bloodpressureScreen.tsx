@@ -92,17 +92,17 @@ export default function VitalsBloodPressure() {
 
           {/* كروت */}
           <View style={styles.cardsRow}>
-            <MiniCard label="SYS" value={sys ?? '--'} />
-            <MiniCard label="DIA" value={dia ?? '--'} />
-            <MiniCard label="Pulse" value={pulse != null ? `${pulse} bpm` : '--'} />
+            <MiniCard label="الانقباضي" value={sys ?? '--'} />
+            <MiniCard label="الانبساطي" value={dia ?? '--'} />
+            <MiniCard label="نبضات القلب" value={pulse != null ? `${pulse} bpm` : '--'} />
           </View>
 
           {/* يدوي */}
           {mode === 'manual' && (
             <View style={styles.manualBox}>
-              <TextInput style={styles.input} placeholder="SYS (mmHg)" keyboardType="numeric" value={mSys} onChangeText={setMSys} textAlign="right" placeholderTextColor="#007AC2" />
-              <TextInput style={styles.input} placeholder="DIA (mmHg)" keyboardType="numeric" value={mDia} onChangeText={setMDia} textAlign="right" placeholderTextColor="#007AC2"/>
-              <TextInput style={styles.input} placeholder="Pulse (bpm)" keyboardType="numeric" value={mPulse} onChangeText={setMPulse} textAlign="right" placeholderTextColor="#007AC2" />
+              <TextInput style={styles.input} placeholder="SYS (mmHg)| الانقباضي" keyboardType="numeric" value={mSys} onChangeText={setMSys} textAlign="right" placeholderTextColor="#007AC2" />
+              <TextInput style={styles.input} placeholder="DIA (mmHg)| الانبساطي" keyboardType="numeric" value={mDia} onChangeText={setMDia} textAlign="right" placeholderTextColor="#007AC2"/>
+              <TextInput style={styles.input} placeholder="Pulse (bpm)| نبضات القلب" keyboardType="numeric" value={mPulse} onChangeText={setMPulse} textAlign="right" placeholderTextColor="#007AC2" />
               <TouchableOpacity style={[styles.primaryBtn, styles.primaryBtnInBox, { marginTop: scale(8) }]} onPress={()=>{
                 const s = Number(mSys), d = Number(mDia), p = Number(mPulse);
                 if (!isNaN(s)) setSys(s); if (!isNaN(d)) setDia(d); if (!isNaN(p)) setPulse(p);
