@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { clearAllAvatarCache } from './avatarCache';
 import { clearSelfSubjectIdCache } from './selfSubjectIdCache';
 import { clearDependentsCache } from "./dependentsCache"
+import { clearSelectedSubjectId } from '../services/subjectSelection';
 
 const AS_KEYS = [
   'auth_token',
@@ -16,4 +17,5 @@ export async function clearAllAppData() {
   try { await clearAllAvatarCache(); } catch {}
   try { await clearSelfSubjectIdCache(); } catch {}
   try { await clearDependentsCache(); } catch {}
+  try { await clearSelectedSubjectId(); } catch{}
 }
