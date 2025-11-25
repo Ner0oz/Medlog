@@ -17,7 +17,7 @@ public sealed class VitalConfig : IEntityTypeConfiguration<Vital>
         e.Property(x => x.SubjectId) .HasColumnName("subject_id");
         
         // This tells EF to map your C# enum to the "vital_type" enum in Postgres
-        e.Property(x => x.Type)      .HasColumnName("type").HasColumnType("vital_type");
+        e.Property(x => x.Type)      .HasColumnName("type").HasConversion<string>();
 
         e.Property(x => x.Value1)    .HasColumnName("value1");
         e.Property(x => x.Value2)    .HasColumnName("value2");

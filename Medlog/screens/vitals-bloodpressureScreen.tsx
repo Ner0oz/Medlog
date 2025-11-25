@@ -1,13 +1,13 @@
-// screens/vitals-bloodpressureScreen.tsx
-// screens/vitals-bloodpressureScreen.tsx
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated, Dimensions, Easing, StyleSheet, Text, TextInput,
-  TouchableOpacity, View, ScrollView
+  TouchableOpacity, View, ScrollView, Alert
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import TopBar from '../components/TopBar';
 import { useRouter } from 'expo-router';
+// Import the service you created
+import { VitalsService } from '../services/vitals'; 
 
 export default function VitalsBloodPressure() {
   const router = useRouter();
@@ -19,6 +19,7 @@ export default function VitalsBloodPressure() {
   const [dia, setDia] = useState<number | null>(76);
   const [pulse, setPulse] = useState<number | null>(72);
   const [mSys, setMSys] = useState(''), [mDia, setMDia] = useState(''), [mPulse, setMPulse] = useState('');
+  const [loading, setLoading] = useState(false); // Add loading state
 
   // أنيميشن
   const scaleAnim = useRef(new Animated.Value(1)).current;
@@ -34,10 +35,37 @@ export default function VitalsBloodPressure() {
     } else { scaleAnim.stopAnimation(); scaleAnim.setValue(1); }
   }, [measuring]);
 
+  // --- NEW: Function to save to API ---
+  const saveToDatabase = async (s: number, d: number, p: number) => {
+    setLoading(true);
+    try {
+      await VitalsService.createVital({
+        type: 'BloodPressure',
+        value1: s,
+        value2: d,
+        value3: p,
+        unit: 'mmHg',
+        recordedAt: new Date().toISOString(),
+      });
+      Alert.alert("نجاح", "تم حفظ القراءة بنجاح");
+    } catch (error) {
+      console.error(error);
+      Alert.alert("خطأ", "فشل الحفظ. تأكد من تسجيل الدخول");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const startMeasurement = () => {
     if (mode !== 'auto') return;
     setMeasuring(true); setSys(null); setDia(null); setPulse(null);
-    setTimeout(() => { setSys(118); setDia(76); setPulse(72); setMeasuring(false); }, 3500);
+    setTimeout(() => { 
+        const s = 118, d = 76, p = 72;
+        setSys(s); setDia(d); setPulse(p); 
+        setMeasuring(false); 
+        // Save auto reading to DB
+        saveToDatabase(s, d, p);
+    }, 3500);
   };
 
   const status =
@@ -103,11 +131,22 @@ export default function VitalsBloodPressure() {
               <TextInput style={styles.input} placeholder="SYS (mmHg)| الانقباضي" keyboardType="numeric" value={mSys} onChangeText={setMSys} textAlign="right" placeholderTextColor="#007AC2" />
               <TextInput style={styles.input} placeholder="DIA (mmHg)| الانبساطي" keyboardType="numeric" value={mDia} onChangeText={setMDia} textAlign="right" placeholderTextColor="#007AC2"/>
               <TextInput style={styles.input} placeholder="Pulse (bpm)| نبضات القلب" keyboardType="numeric" value={mPulse} onChangeText={setMPulse} textAlign="right" placeholderTextColor="#007AC2" />
-              <TouchableOpacity style={[styles.primaryBtn, styles.primaryBtnInBox, { marginTop: scale(8) }]} onPress={()=>{
-                const s = Number(mSys), d = Number(mDia), p = Number(mPulse);
-                if (!isNaN(s)) setSys(s); if (!isNaN(d)) setDia(d); if (!isNaN(p)) setPulse(p);
-              }}>
-                <Text style={styles.primaryBtnText}>حفظ القراءة اليدوية</Text>
+              
+              <TouchableOpacity 
+                style={[styles.primaryBtn, styles.primaryBtnInBox, { marginTop: scale(8) }, loading && { opacity: 0.7 }]} 
+                disabled={loading}
+                onPress={()=>{
+                  const s = Number(mSys), d = Number(mDia), p = Number(mPulse);
+                  if (!isNaN(s) && !isNaN(d) && !isNaN(p)) {
+                      setSys(s); setDia(d); setPulse(p);
+                      // Save manual reading to DB
+                      saveToDatabase(s, d, p);
+                  } else {
+                      Alert.alert("تنبيه", "الرجاء إدخال أرقام صحيحة");
+                  }
+                }}
+              >
+                <Text style={styles.primaryBtnText}>{loading ? "جاري الحفظ..." : "حفظ القراءة اليدوية"}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -191,4 +230,3 @@ const styles = StyleSheet.create({
   primaryBtnInBox: { width: '100%' },
   primaryBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
 });
-

@@ -2,7 +2,7 @@ using Medlog.Domain.Abstractions.Services;
 using Medlog.Domain.Entities;
 using Medlog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Medlog.Application.Vitals.DTOs; // This using is correct
+using Medlog.Application.Vitals.DTOs;
 
 namespace Medlog.Infrastructure.Vitals;
 
@@ -10,30 +10,40 @@ public sealed class VitalService
 {
     private readonly MedlogDbContext _context;
     private readonly ICurrentUser _currentUser;
+    // 1. Add this service to find the correct Subject ID
+    private readonly ISubjectReadService _subjects; 
 
-    public VitalService(MedlogDbContext context, ICurrentUser currentUser)
+    public VitalService(
+        MedlogDbContext context, 
+        ICurrentUser currentUser,
+        ISubjectReadService subjects) // 2. Inject it
     {
         _context = context;
         _currentUser = currentUser;
+        _subjects = subjects;
     }
     
     public async Task<VitalDto> CreateVitalAsync(CreateVitalDto createDto, CancellationToken ct)
     {
-        // --- FIX ---
-        // Changed from _currentUser.Id to _currentUser.UserId
-        var subjectId = _currentUser.UserId; 
-        
-        // This assumes the logged-in User's ID is the Subject ID
-        // If this is wrong, we may need to change this logic later
-        if (subjectId == Guid.Empty)
+        var userId = _currentUser.UserId;
+        if (userId == Guid.Empty)
         {
             throw new UnauthorizedAccessException("User is not authenticated.");
+        }
+
+        // 3. --- FIX --- Look up the REAL Subject ID for this user
+        // The User ID is for login; the Subject ID is for medical data.
+        var subjectId = await _subjects.GetSelfSubjectIdAsync(userId, ct);
+        
+        if (subjectId == Guid.Empty)
+        {
+             throw new InvalidOperationException("No subject found for this user.");
         }
 
         var vital = new Vital
         {
             Id = Guid.NewGuid(),
-            SubjectId = subjectId, // <-- Uses the UserId
+            SubjectId = subjectId, // 4. Use the looked-up ID, not the User ID
             Type = createDto.Type,
             Value1 = createDto.Value1,
             Value2 = createDto.Value2,
@@ -51,15 +61,14 @@ public sealed class VitalService
     
     public async Task<bool> DeleteVitalAsync(Guid vitalId, CancellationToken ct)
     {
-        // --- FIX ---
-        var subjectId = _currentUser.UserId; // Changed from .Id
+        var userId = _currentUser.UserId;
+        // FIX: Look up subject ID here too
+        var subjectId = await _subjects.GetSelfSubjectIdAsync(userId, ct);
+
         var vital = await _context.Vitals
             .FirstOrDefaultAsync(v => v.Id == vitalId && v.SubjectId == subjectId, ct); 
 
-        if (vital == null)
-        {
-            return false;
-        }
+        if (vital == null) return false;
 
         _context.Vitals.Remove(vital);
         await _context.SaveChangesAsync(ct); 
@@ -68,26 +77,26 @@ public sealed class VitalService
     
     public async Task<IEnumerable<VitalDto>> GetMyVitalsAsync(CancellationToken ct)
     {
-        // --- FIX ---
-        var subjectId = _currentUser.UserId; // Changed from .Id
-        if (subjectId == Guid.Empty)
-        {
-            throw new UnauthorizedAccessException("User is not authenticated.");
-        }
+        var userId = _currentUser.UserId;
+        if (userId == Guid.Empty) throw new UnauthorizedAccessException("User is not authenticated.");
+
+        // FIX: Look up subject ID here too
+        var subjectId = await _subjects.GetSelfSubjectIdAsync(userId, ct);
 
         return await _context.Vitals
             .AsNoTracking()
             .Where(v => v.SubjectId == subjectId)
-            .OrderByDescending(v => v.RecordedAt) // Added sorting
+            .OrderByDescending(v => v.RecordedAt)
             .Select(v => MapToDto(v))
             .ToListAsync(ct); 
     }
 
-    
     public async Task<VitalDto?> GetVitalByIdAsync(Guid vitalId, CancellationToken ct)
     {
-        // --- FIX ---
-        var subjectId = _currentUser.UserId; // Changed from .Id
+        var userId = _currentUser.UserId;
+        // FIX: Look up subject ID here too
+        var subjectId = await _subjects.GetSelfSubjectIdAsync(userId, ct);
+
         var vital = await _context.Vitals
             .AsNoTracking()
             .FirstOrDefaultAsync(v => v.Id == vitalId && v.SubjectId == subjectId, ct);
@@ -110,4 +119,3 @@ public sealed class VitalService
         );
     }
 }
-

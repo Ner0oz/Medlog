@@ -1,12 +1,13 @@
-// screens/vitals-glucoseScreen.tsx
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated, Dimensions, Easing, StyleSheet, Text, TextInput,
-  TouchableOpacity, View, ScrollView
+  TouchableOpacity, View, ScrollView, Alert
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import TopBar from '../components/TopBar';
 import { useRouter } from 'expo-router';
+// Import the service
+import { VitalsService } from '../services/vitals';
 
 export default function VitalsGlucose() {
   const router = useRouter();
@@ -16,6 +17,7 @@ export default function VitalsGlucose() {
   const [measuring, setMeasuring] = useState(false);
   const [gVal, setGVal] = useState<number | null>(110);
   const [mGlu, setMGlu] = useState('');
+  const [loading, setLoading] = useState(false); // Add loading state
 
   // أنيميشن
   const scaleAnim = useRef(new Animated.Value(1)).current;
@@ -29,10 +31,37 @@ export default function VitalsGlucose() {
     } else { scaleAnim.stopAnimation(); scaleAnim.setValue(1); }
   }, [measuring]);
 
+  // --- NEW: Function to save to API ---
+  const saveToDatabase = async (glucose: number) => {
+    setLoading(true);
+    try {
+      await VitalsService.createVital({
+        type: 'BloodSugar',
+        value1: glucose,
+        value2: null,
+        value3: null,
+        unit: 'mg/dL',
+        recordedAt: new Date().toISOString(),
+      });
+      Alert.alert("نجاح", "تم حفظ قراءة السكري بنجاح");
+    } catch (error) {
+      console.error(error);
+      Alert.alert("خطأ", "فشل الحفظ. تأكد من تسجيل الدخول");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const startMeasurement = () => {
     if (mode !== 'auto') return;
     setMeasuring(true); setGVal(null);
-    setTimeout(() => { setGVal(110); setMeasuring(false); }, 3000);
+    setTimeout(() => { 
+        const val = 110;
+        setGVal(val); 
+        setMeasuring(false); 
+        // Save auto reading
+        saveToDatabase(val);
+    }, 3000);
   };
 
   // تصنيف بسيط عام
@@ -104,10 +133,21 @@ onPress={() => router.replace('./vitals-bloodpressure')} // 👈 عدّل الم
                 onChangeText={setMGlu}
                 textAlign="right"
               />
-              <TouchableOpacity style={[styles.primaryBtn, styles.primaryBtnInBox, { marginTop: scale(8) }]} onPress={()=>{
-                const v = Number(mGlu); if (!isNaN(v)) setGVal(v);
-              }}>
-                <Text style={styles.primaryBtnText}>حساب وتصنيف القراءة</Text>
+              <TouchableOpacity 
+                style={[styles.primaryBtn, styles.primaryBtnInBox, { marginTop: scale(8) }, loading && { opacity: 0.7 }]} 
+                disabled={loading}
+                onPress={()=>{
+                  const v = Number(mGlu); 
+                  if (!isNaN(v)) {
+                      setGVal(v);
+                      // Save manual reading
+                      saveToDatabase(v);
+                  } else {
+                      Alert.alert("تنبيه", "الرجاء إدخال رقم صحيح");
+                  }
+                }}
+              >
+                <Text style={styles.primaryBtnText}>{loading ? "جاري الحفظ..." : "حساب وتصنيف القراءة"}</Text>
               </TouchableOpacity>
             </View>
           )}
