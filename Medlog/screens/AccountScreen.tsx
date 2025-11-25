@@ -22,6 +22,7 @@ import { logout } from '../services/auth';
 import { clearAllAppData } from '../services/appCache';
 import { getDependentsCached } from '../services/dependentsCache';
 
+const AVATAR = require("../assets/images/avatar.png");
 
 const pickImagesOnly =
   // New API (SDK 51+): array of MediaType enums
@@ -330,7 +331,8 @@ useEffect(() => {
         <View style={styles.profileRow}>
           <TouchableOpacity onPress={onPressAvatar} activeOpacity={0.9}>
             <Image
-  source={selfLocalUri ? { uri: selfLocalUri } : require('../assets/images/avatar.png')}
+ key={selfLocalUri ?? 'placeholder'}
+ source={selfLocalUri ? { uri: selfLocalUri } : AVATAR}
   style={styles.avatar}
   onError={(e) => {
     console.log('Avatar <Image> error:', e.nativeEvent?.error);

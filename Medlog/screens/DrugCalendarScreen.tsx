@@ -19,7 +19,7 @@ import DateTimePicker, {
   DateTimePickerEvent,
   DateTimePickerAndroid,
 } from '@react-native-community/datetimepicker';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import TopBar from '../components/TopBar';
@@ -81,6 +81,10 @@ function formatTime24(date: Date) {
 
 export default function DrugCalendarScreen() {
   const router = useRouter();
+
+    const { subjectId: subjectIdParam } = useLocalSearchParams<{ subjectId?: string }>();
+  const subjectIdFromRoute =
+    Array.isArray(subjectIdParam) ? subjectIdParam[0] : subjectIdParam;
 
   // اليوم الحقيقي (بداية اليوم)
   const today = React.useMemo(() => {
@@ -218,14 +222,14 @@ export default function DrugCalendarScreen() {
       return;
     }
 
-    const subjectId = await getSelfSubjectIdCached();
+    const subjectId = subjectIdFromRoute || (await getSelfSubjectIdCached());
     if (!subjectId) {
       Alert.alert('خطأ', 'تعذر جلب معرف المريض (subjectId). تأكد من تسجيل الدخول.');
       return;
     }
 
     const payload = {
-      subjectId,
+      subjectId, // ⬅️ now correct for self OR chosen dependent
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Riyadh',
       medication: {
         name: drugName.trim(),

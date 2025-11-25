@@ -334,7 +334,8 @@ export default function HomeScreen() {
           <View style={styles.headerOverlay} />
           <View style={[styles.headerContent, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
             <Image
-              source={selfLocalUri ? { uri: selfLocalUri } : AVATAR}
+  key={selfLocalUri ?? 'placeholder'}
+  source={selfLocalUri ? { uri: selfLocalUri } : AVATAR}
               style={styles.profileImage}
               onError={() => {}}
             />
