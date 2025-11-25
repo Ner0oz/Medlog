@@ -7,7 +7,6 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as Notifications from 'expo-notifications';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
@@ -21,6 +20,8 @@ import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
 import { logout } from '../services/auth';
 import { clearAllAppData } from '../services/appCache';
 import { getDependentsCached } from '../services/dependentsCache';
+import { getCachedMetrics, hydrateMetrics } from '../services/metricsCache';
+
 
 const AVATAR = require("../assets/images/avatar.png");
 
@@ -36,9 +37,6 @@ const pickImagesOnly =
 const { width } = Dimensions.get('window');
 const BASE = 375;
 const scale = (n: number) => (width / BASE) * n;
-
-const STORAGE_KEY = 'account_health_basics'; // {heightCm, weightKg, bloodType}
-type Basics = { heightCm?: number; weightKg?: number; bloodType?: string };
 
 type TargetSize = 512;
 
@@ -186,20 +184,25 @@ export default function AccountScreen() {
     );
   }
 
-  // ---- basics (health) from local storage (read-only here) ----
-  const [basics, setBasics] = useState<Basics | null>(null);
-  const loadBasics = async () => {
-    try {
-      const raw = await AsyncStorage.getItem(STORAGE_KEY);
-      setBasics(raw ? JSON.parse(raw) : null);
-    } catch { setBasics(null); }
-  };
-  useEffect(() => { loadBasics(); }, []);
-  useFocusEffect(React.useCallback(() => { loadBasics(); }, []));
 
-  const heightText = basics?.heightCm ? `${basics.heightCm} سم` : '—';
-  const weightText = basics?.weightKg ? `${basics.weightKg} كجم` : '—';
-  const bloodText  = basics?.bloodType || '—';
+const [heightText, setHeightText] = useState('—');
+const [weightText, setWeightText] = useState('—');
+const [bloodText, setBloodText]   = useState('—');
+
+async function loadBasicsOnce() {
+  const sid = await getSelfSubjectIdCached();
+  if (!sid) return;
+  // Prefer cache; if empty, hydrate once (will fetch then cache)
+  const m = (await getCachedMetrics(sid)) ?? (await hydrateMetrics(sid));
+  if (m?.heightCm != null) setHeightText(`${m.heightCm} سم`);
+  if (m?.weightKg != null) setWeightText(`${m.weightKg} كجم`);
+  if (m?.bloodType) setBloodText(m.bloodType);
+}
+
+// load on mount and whenever screen focused (but from cache)
+useEffect(() => { loadBasicsOnce(); }, []);
+useFocusEffect(React.useCallback(() => { loadBasicsOnce(); }, []));
+
 
   // ---- reminders / sound / language ----
   const [remindersOn, setRemindersOn] = useState(true);
@@ -350,9 +353,9 @@ useEffect(() => {
       <ScrollView contentContainerStyle={{ padding: scale(16), paddingBottom: scale(40) }} showsVerticalScrollIndicator={false}>
         {/* Account basics */}
         <Section title="حسابي" icon={<Ionicons name="person-circle-outline" size={18} color="#007AC2" />}>
-          <Row label="الطول (سم)" value={heightText} />
-          <Row label="الوزن (كجم)" value={weightText} />
-          <Row label="فصيلة الدم" value={bloodText} last />
+<Row label="الطول (سم)" value={heightText} />
+<Row label="الوزن (كجم)" value={weightText} />
+<Row label="فصيلة الدم" value={bloodText} last />
           <PrimaryButton label="تعديل" onPress={() => router.push('./edit-health')} />
         </Section>
 

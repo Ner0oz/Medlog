@@ -1,35 +1,54 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, Alert, TouchableOpacity } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { upsertSubjectMetrics } from '../services/metrics';
 import TopBar from "../components/TopBar";
+import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
+import { hydrateMetrics, saveMetrics, saveBloodType } from '../services/metricsCache';
 
-const STORAGE_KEY = 'account_health_basics';
 const BLOOD_TYPES = ['O+','O-','A+','A-','B+','B-','AB+','AB-'] as const;
 type BloodType = typeof BLOOD_TYPES[number];
 
 export default function EditHealthScreen() {
-  const { subjectId } = useLocalSearchParams<{ subjectId: string }>();
+  const params = useLocalSearchParams<{ subjectId?: string | string[] }>();
+  const routeSubjectId = Array.isArray(params.subjectId) ? params.subjectId?.[0] : params.subjectId;
+
+  const [resolvedSid, setResolvedSid] = useState<string | null>(null);
+  const [busy, setBusy] = useState(true);
+
   const [heightCm, setHeightCm] = useState<string>('');
   const [weightKg, setWeightKg] = useState<string>('');
   const [bloodType, setBloodType] = useState<BloodType>('O+');
 
+  // Resolve subjectId once, then hydrate from cache (or API once)
   useEffect(() => {
+    let cancelled = false;
     (async () => {
       try {
-        const raw = await AsyncStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed?.heightCm != null) setHeightCm(String(parsed.heightCm));
-          if (parsed?.weightKg != null) setWeightKg(String(parsed.weightKg));
-          if (parsed?.bloodType && BLOOD_TYPES.includes(parsed.bloodType)) {
-            setBloodType(parsed.bloodType);
-          }
+        setBusy(true);
+        const sid = routeSubjectId || (await getSelfSubjectIdCached());
+        if (!sid) {
+          Alert.alert('خطأ', 'لا يوجد subjectId صالح.');
+          return;
         }
-      } catch {}
+        if (cancelled) return;
+        setResolvedSid(sid);
+
+        const m = await hydrateMetrics(sid); // one-time API if cache empty
+        if (cancelled) return;
+
+        if (m?.heightCm != null) setHeightCm(String(m.heightCm));
+        if (m?.weightKg != null) setWeightKg(String(m.weightKg));
+        if (m?.bloodType && BLOOD_TYPES.includes(m.bloodType as BloodType)) {
+          setBloodType(m.bloodType as BloodType);
+        }
+      } catch (e: any) {
+        console.warn('hydrate error', e?.message || e);
+      } finally {
+        if (!cancelled) setBusy(false);
+      }
     })();
-  }, []);
+    return () => { cancelled = true; };
+  }, [routeSubjectId]);
 
   const handleSave = async () => {
     const h = Number(heightCm);
@@ -43,34 +62,32 @@ export default function EditHealthScreen() {
       Alert.alert('تحقق من الوزن', 'أدخل الوزن بالكيلوجرام بين 2 و 500.');
       return;
     }
+    if (!resolvedSid) {
+      Alert.alert('خطأ', 'لا يوجد subjectId لنداء الـ API.');
+      return;
+    }
 
     try {
-      if (!subjectId) {
-        Alert.alert('خطأ', 'لا يوجد subjectId لنداء الـ API.');
-        return;
-      }
-
-      // 1) API: height/weight
-      await upsertSubjectMetrics(subjectId, { heightCm: h, weightKg: w });
-
-      // 2) Local-only (until you add blood-type endpoint)
-      await AsyncStorage.setItem('account_blood_type', JSON.stringify({ bloodType }));
-
+      setBusy(true);
+      // 1) Save height/weight to API + cache
+      await saveMetrics(resolvedSid, { heightCm: h, weightKg: w });
+      // 2) Save blood type locally into the same cache blob
+      await saveBloodType(resolvedSid, bloodType);
       Alert.alert('تم الحفظ', 'تم حفظ بياناتك.');
       router.back();
     } catch (err: any) {
       const msg = err?.response?.data?.error || err?.message || 'تعذر حفظ البيانات.';
       Alert.alert('خطأ', msg);
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
     <View style={styles.screen}>
-      {/* نفس التوب بار المستخدم في AddDependentScreen */}
       <TopBar title="تعديل بياناتي" onBack={() => router.back()} />
-
       <View style={styles.content}>
-        <View style={styles.form}>
+        <View style={[styles.form, busy && { opacity: 0.6 }]}>
           <Text style={styles.label}>الطول (سم)</Text>
           <TextInput
             value={heightCm}
@@ -79,6 +96,7 @@ export default function EditHealthScreen() {
             placeholder="مثال: 170"
             style={styles.input}
             textAlign="right"
+            editable={!busy}
           />
 
           <Text style={styles.label}>الوزن (كجم)</Text>
@@ -89,6 +107,7 @@ export default function EditHealthScreen() {
             placeholder="مثال: 65"
             style={styles.input}
             textAlign="right"
+            editable={!busy}
           />
 
           <Text style={styles.label}>فصيلة الدم</Text>
@@ -96,27 +115,18 @@ export default function EditHealthScreen() {
             {BLOOD_TYPES.map(bt => (
               <TouchableOpacity
                 key={bt}
-                onPress={() => setBloodType(bt)}
+                onPress={() => !busy && setBloodType(bt)}
                 style={[styles.chip, bloodType === bt && styles.chipSelected]}
                 activeOpacity={0.9}
               >
-                <Text
-                  style={[
-                    styles.chipText,
-                    bloodType === bt && styles.chipTextSelected,
-                  ]}
-                >
+                <Text style={[styles.chipText, bloodType === bt && styles.chipTextSelected]}>
                   {bt}
                 </Text>
               </TouchableOpacity>
             ))}
           </View>
 
-          <TouchableOpacity
-            style={styles.saveBtn}
-            onPress={handleSave}
-            activeOpacity={0.9}
-          >
+          <TouchableOpacity style={styles.saveBtn} onPress={handleSave} activeOpacity={0.9} disabled={busy}>
             <Text style={styles.saveBtnText}>حفظ</Text>
           </TouchableOpacity>
         </View>
@@ -126,72 +136,16 @@ export default function EditHealthScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: '#F4F7F9',
-  },
-  content: {
-    flex: 1,
-    padding: 16,
-  },
-  form: {
-    backgroundColor: '#FFF',
-    borderRadius: 16,
-    padding: 16,
-    elevation: 2,
-  },
-  label: {
-    fontSize: 14,
-    color: '#111827',
-    textAlign: 'right',
-    marginTop: 8,
-    marginBottom: 6,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    backgroundColor: '#FFF',
-    fontSize: 14,
-  },
-  btRow: {
-    flexDirection: 'row-reverse',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 8,
-  },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#D1D5DB',
-    backgroundColor: '#FFF',
-  },
-  chipSelected: {
-    backgroundColor: '#007AC2',
-    borderColor: '#007AC2',
-  },
-  chipText: {
-    fontSize: 13,
-    color: '#111827',
-  },
-  chipTextSelected: {
-    color: '#FFF',
-    fontWeight: '700',
-  },
-  saveBtn: {
-    backgroundColor: '#007AC2',
-    borderRadius: 10,
-    paddingVertical: 12,
-    alignItems: 'center',
-    marginTop: 16,
-  },
-  saveBtnText: {
-    color: '#FFF',
-    fontWeight: '700',
-    fontSize: 15,
-  },
+  screen: { flex: 1, backgroundColor: '#F4F7F9' },
+  content: { flex: 1, padding: 16 },
+  form: { backgroundColor: '#FFF', borderRadius: 16, padding: 16, elevation: 2 },
+  label: { fontSize: 14, color: '#111827', textAlign: 'right', marginTop: 8, marginBottom: 6 },
+  input: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, backgroundColor: '#FFF', fontSize: 14 },
+  btRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: '#D1D5DB', backgroundColor: '#FFF' },
+  chipSelected: { backgroundColor: '#007AC2', borderColor: '#007AC2' },
+  chipText: { fontSize: 13, color: '#111827' },
+  chipTextSelected: { color: '#FFF', fontWeight: '700' },
+  saveBtn: { backgroundColor: '#007AC2', borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 16 },
+  saveBtnText: { color: '#FFF', fontWeight: '700', fontSize: 15 },
 });

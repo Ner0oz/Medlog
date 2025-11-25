@@ -12,8 +12,29 @@ import {
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import TopBar from "../components/TopBar";
 import { router } from "expo-router";
+import { useEffect, useState } from "react";
+import { getSelfSubjectIdCached } from "../services/selfSubjectIdCache";
+import { getCachedMetrics, hydrateMetrics } from "../services/metricsCache";
+
 
 export default function Medicalrecord() {
+
+const [heightText, setHeightText] = useState('--');
+const [weightText, setWeightText] = useState('--');
+const [bloodText, setBloodText]   = useState('--');
+
+useEffect(() => {
+  (async () => {
+    const sid = await getSelfSubjectIdCached();
+    if (!sid) return;
+    const m = (await getCachedMetrics(sid)) ?? (await hydrateMetrics(sid));
+    if (m?.heightCm != null) setHeightText(`${m.heightCm} سم`);
+    if (m?.weightKg != null) setWeightText(`${m.weightKg} كجم`);
+    if (m?.bloodType) setBloodText(m.bloodType);
+  })();
+}, []);
+
+
   return (
     <View style={styles.root}>
       {/* ✅ التوب بار ملتصق بالأعلى مباشرة */}
@@ -44,19 +65,19 @@ export default function Medicalrecord() {
                 color="#007AFF"
               />
               <Text style={styles.metricLabel}>الطول</Text>
-              <Text style={styles.metricValue}>--</Text>
+              <Text style={styles.metricValue}>{heightText}</Text>        
             </View>
 
             <View style={styles.metricBox}>
               <Ionicons name="fitness" size={28} color="#007AFF" />
               <Text style={styles.metricLabel}>الوزن</Text>
-              <Text style={styles.metricValue}>--</Text>
+              <Text style={styles.metricValue}>{weightText}</Text> 
             </View>
 
             <View style={styles.metricBox}>
               <Ionicons name="water" size={28} color="#007AFF" />
               <Text style={styles.metricLabel}>فصيلة الدم</Text>
-              <Text style={styles.metricValue}>--</Text>
+              <Text style={styles.metricValue}>{bloodText}</Text>
             </View>
           </View>
 

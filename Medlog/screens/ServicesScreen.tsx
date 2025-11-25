@@ -283,13 +283,32 @@ const items: ServiceItem[] = [
   },
 ];
 
+// after your other hooks
+useEffect(() => {
+  const opt =
+    options.find(o => o.id === selectedSubjectId) ??
+    options.find(o => o.id === selfId); // fallback to self
+  if (opt && opt.name) setSelectedName(opt.name);
+}, [options, selectedSubjectId, selfId]);
 
+const currentOption = useMemo(() => {
+  // if selectedSubjectId is null/empty, treat as self
+  const targetId = selectedSubjectId ?? selfId ?? null;
+  if (!targetId) return null;
+  return options.find(o => o.id === targetId) ?? null;
+}, [options, selectedSubjectId, selfId]);
+
+const currentAvatarUri =
+  currentOption?.avatarUri ??
+  (selectedSubjectId && selfId && selectedSubjectId === selfId
+    ? selfLocalUri
+    : null);
 
   return (
     <View style={styles.screen}>
       <TopBar
         name={selectedName}
-        avatarUri={options[0]?.avatarUri ?? selfLocalUri}
+        avatarUri={currentAvatarUri ?? selfLocalUri}
         showArrow={showArrow}
         menuOpen={menuOpen}
         onPressName={() => setMenuOpen(true)}
