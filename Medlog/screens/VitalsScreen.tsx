@@ -77,8 +77,7 @@ export default function VitalsScreen() {
           <TouchableOpacity
             activeOpacity={0.9}
             style={[styles.card, { flexDirection: "row-reverse" }]}
-            onPress={() => router.push("./(main)/vitals-glucose")}
-          >
+            onPress={() => router.push("/(main)/vitals-glucosegraph")}>
             {/* يمين: الأيقونة + البيانات */}
             <View style={styles.cardRight}>
               <View style={styles.iconWrap}>
@@ -107,8 +106,7 @@ export default function VitalsScreen() {
           <TouchableOpacity
             activeOpacity={0.9}
             style={[styles.card, { flexDirection: "row-reverse" }]}
-            onPress={() => router.push("./(main)/vitals-bp")}
-          >
+            onPress={() => router.push("/(main)/vitals-bloodpressuregraph")}>
             {/* يمين */}
             <View style={styles.cardRight}>
               <View style={styles.iconWrap}>
