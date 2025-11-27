@@ -14,11 +14,14 @@ public sealed class SubjectMetricsConfig : IEntityTypeConfiguration<SubjectMetri
         e.Property(x => x.SubjectId).HasColumnName("subject_id");
         e.Property(x => x.HeightCm).HasColumnName("height_cm");
         e.Property(x => x.WeightKg).HasColumnName("weight_kg");
+        e.Property(x => x.HasDiabetes).HasColumnName("has_diabetes").HasDefaultValue(false);
+        e.Property(x => x.HasHighBp).HasColumnName("has_high_bp").HasDefaultValue(false);
+
         e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
 
-        e.HasOne<Subject>() // assumes Subject entity is mapped
-         .WithOne()
-         .HasForeignKey<SubjectMetrics>(x => x.SubjectId)
-         .OnDelete(DeleteBehavior.Cascade);
+        e.HasOne<Subject>()
+          .WithOne()
+          .HasForeignKey<SubjectMetrics>(x => x.SubjectId)
+          .OnDelete(DeleteBehavior.Cascade);
     }
 }

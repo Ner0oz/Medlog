@@ -35,6 +35,8 @@ public sealed class GetSubjectMetricsHandler : IRequestHandler<GetSubjectMetrics
             SubjectId = entity.SubjectId,
             HeightCm  = entity.HeightCm,
             WeightKg  = entity.WeightKg,
+            HasDiabetes = entity.HasDiabetes, // Mapped
+            HasHighBp = entity.HasHighBp,     // Mapped
             UpdatedAt = entity.UpdatedAt
         };
     }

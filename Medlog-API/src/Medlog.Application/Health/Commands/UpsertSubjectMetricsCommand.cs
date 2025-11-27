@@ -6,5 +6,7 @@ namespace Medlog.Application.Health.Commands;
 public sealed record UpsertSubjectMetricsCommand(
     Guid SubjectId,
     decimal? HeightCm,
-    decimal? WeightKg
+    decimal? WeightKg,
+    bool? HasDiabetes,
+    bool? HasHighBp
 ) : IRequest<SubjectMetricsResponse>;

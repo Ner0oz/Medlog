@@ -1,5 +1,5 @@
 // screens/VitalsScreen.tsx
-import React from "react";
+import React, { useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -11,10 +11,37 @@ import {
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import TopBar from "../components/TopBar";
-import { useRouter } from "expo-router";
+import { useRouter, useFocusEffect } from "expo-router";
+// --- NEW IMPORTS ---
+import { getSelfSubjectIdCached } from "../services/selfSubjectIdCache";
+import { hydrateMetrics } from "../services/metricsCache";
 
 export default function VitalsScreen() {
   const router = useRouter();
+
+  // --- NEW STATE ---
+  const [hasDiabetes, setHasDiabetes] = useState<boolean | null>(null);
+  const [hasHighBp, setHasHighBp] = useState<boolean | null>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  // --- NEW EFFECT ---
+  useFocusEffect(
+    useCallback(() => {
+      (async () => {
+        try {
+          const sid = await getSelfSubjectIdCached();
+          if (sid) {
+            const data = await hydrateMetrics(sid);
+            if (data) {
+              setHasDiabetes(data.hasDiabetes ?? false);
+              setHasHighBp(data.hasHighBp ?? false);
+              setLoaded(true);
+            }
+          }
+        } catch (e) { /* ignore */ }
+      })();
+    }, [])
+  );
 
   const getStatus = (type: "glucose" | "bp", value: any) => {
     if (type === "glucose") {
@@ -59,11 +86,17 @@ export default function VitalsScreen() {
         <View style={styles.quickRow}>
           <View style={styles.quickBox}>
             <Text style={styles.quickTitle}>داء السكري</Text>
-            <Text style={styles.quickValue}>نعم</Text>
+            {/* --- CHANGED --- */}
+            <Text style={styles.quickValue}>
+              {loaded ? (hasDiabetes ? "نعم" : "لا") : "--"}
+            </Text>
           </View>
           <View style={styles.quickBox}>
             <Text style={styles.quickTitle}>ضغط الدم</Text>
-            <Text style={styles.quickValue}>لا</Text>
+            {/* --- CHANGED --- */}
+            <Text style={styles.quickValue}>
+              {loaded ? (hasHighBp ? "نعم" : "لا") : "--"}
+            </Text>
           </View>
         </View>
 

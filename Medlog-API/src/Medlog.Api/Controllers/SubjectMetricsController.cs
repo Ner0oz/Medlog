@@ -26,12 +26,14 @@ public sealed class SubjectMetricsController : ControllerBase
     {
         public decimal? HeightCm { get; set; }
         public decimal? WeightKg { get; set; }
+        public bool? HasDiabetes { get; set; }
+        public bool? HasHighBp { get; set; }
     }
 
     [HttpPut]
     public async Task<ActionResult<SubjectMetricsResponse>> Put(Guid subjectId, [FromBody] PutRequest body, CancellationToken ct)
     {
-        var res = await _mediator.Send(new UpsertSubjectMetricsCommand(subjectId, body.HeightCm, body.WeightKg), ct);
+        var res = await _mediator.Send(new UpsertSubjectMetricsCommand(subjectId, body.HeightCm, body.WeightKg, body.HasDiabetes, body.HasHighBp), ct);
         return Ok(res);
     }
 }

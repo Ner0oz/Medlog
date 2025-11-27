@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TextInput, Alert, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Alert, TouchableOpacity, ScrollView } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import TopBar from "../components/TopBar";
 import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
@@ -18,6 +18,10 @@ export default function EditHealthScreen() {
   const [heightCm, setHeightCm] = useState<string>('');
   const [weightKg, setWeightKg] = useState<string>('');
   const [bloodType, setBloodType] = useState<BloodType>('O+');
+  
+  // --- NEW STATE ---
+  const [hasDiabetes, setHasDiabetes] = useState(false);
+  const [hasHighBp, setHasHighBp] = useState(false);
 
   // Resolve subjectId once, then hydrate from cache (or API once)
   useEffect(() => {
@@ -41,6 +45,10 @@ export default function EditHealthScreen() {
         if (m?.bloodType && BLOOD_TYPES.includes(m.bloodType as BloodType)) {
           setBloodType(m.bloodType as BloodType);
         }
+        // Load new fields
+        if (m?.hasDiabetes) setHasDiabetes(true);
+        if (m?.hasHighBp) setHasHighBp(true);
+
       } catch (e: any) {
         console.warn('hydrate error', e?.message || e);
       } finally {
@@ -54,11 +62,11 @@ export default function EditHealthScreen() {
     const h = Number(heightCm);
     const w = Number(weightKg);
 
-    if (!h || h < 30 || h > 300) {
+    if (heightCm && (!h || h < 30 || h > 300)) {
       Alert.alert('تحقق من الطول', 'أدخل الطول بالسنتيمتر بين 30 و 300.');
       return;
     }
-    if (!w || w < 2 || w > 500) {
+    if (weightKg && (!w || w < 2 || w > 500)) {
       Alert.alert('تحقق من الوزن', 'أدخل الوزن بالكيلوجرام بين 2 و 500.');
       return;
     }
@@ -69,8 +77,13 @@ export default function EditHealthScreen() {
 
     try {
       setBusy(true);
-      // 1) Save height/weight to API + cache
-      await saveMetrics(resolvedSid, { heightCm: h, weightKg: w });
+      // 1) Save height/weight/conditions to API + cache
+      await saveMetrics(resolvedSid, { 
+          heightCm: h || undefined, 
+          weightKg: w || undefined,
+          hasDiabetes: hasDiabetes,
+          hasHighBp: hasHighBp
+      });
       // 2) Save blood type locally into the same cache blob
       await saveBloodType(resolvedSid, bloodType);
       Alert.alert('تم الحفظ', 'تم حفظ بياناتك.');
@@ -86,6 +99,7 @@ export default function EditHealthScreen() {
   return (
     <View style={styles.screen}>
       <TopBar title="تعديل بياناتي" onBack={() => router.back()} />
+      <ScrollView contentContainerStyle={styles.scrollContent}>
       <View style={styles.content}>
         <View style={[styles.form, busy && { opacity: 0.6 }]}>
           <Text style={styles.label}>الطول (سم)</Text>
@@ -110,6 +124,48 @@ export default function EditHealthScreen() {
             editable={!busy}
           />
 
+          {/* --- NEW: Conditions Section --- */}
+          <View style={styles.divider} />
+          <Text style={styles.sectionHeader}>الحالة الصحية</Text>
+
+          {/* Diabetes */}
+          <View style={styles.conditionRow}>
+            <Text style={styles.conditionLabel}>هل تعاني من داء السكري؟</Text>
+            <View style={styles.pillContainer}>
+                <TouchableOpacity 
+                    style={[styles.pill, !hasDiabetes && styles.pillActive]} 
+                    onPress={() => !busy && setHasDiabetes(false)}>
+                    <Text style={[styles.pillText, !hasDiabetes && styles.pillTextActive]}>لا</Text>
+                </TouchableOpacity>
+                <View style={styles.pillDivider} />
+                <TouchableOpacity 
+                    style={[styles.pill, hasDiabetes && styles.pillActive]} 
+                    onPress={() => !busy && setHasDiabetes(true)}>
+                    <Text style={[styles.pillText, hasDiabetes && styles.pillTextActive]}>نعم</Text>
+                </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Blood Pressure */}
+          <View style={styles.conditionRow}>
+            <Text style={styles.conditionLabel}>هل تعاني من ارتفاع ضغط الدم؟</Text>
+            <View style={styles.pillContainer}>
+                <TouchableOpacity 
+                    style={[styles.pill, !hasHighBp && styles.pillActive]} 
+                    onPress={() => !busy && setHasHighBp(false)}>
+                    <Text style={[styles.pillText, !hasHighBp && styles.pillTextActive]}>لا</Text>
+                </TouchableOpacity>
+                <View style={styles.pillDivider} />
+                <TouchableOpacity 
+                    style={[styles.pill, hasHighBp && styles.pillActive]} 
+                    onPress={() => !busy && setHasHighBp(true)}>
+                    <Text style={[styles.pillText, hasHighBp && styles.pillTextActive]}>نعم</Text>
+                </TouchableOpacity>
+            </View>
+          </View>
+          <View style={styles.divider} />
+          {/* ------------------------------- */}
+
           <Text style={styles.label}>فصيلة الدم</Text>
           <View style={styles.btRow}>
             {BLOOD_TYPES.map(bt => (
@@ -131,12 +187,14 @@ export default function EditHealthScreen() {
           </TouchableOpacity>
         </View>
       </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F4F7F9' },
+  scrollContent: { flexGrow: 1 }, 
   content: { flex: 1, padding: 16 },
   form: { backgroundColor: '#FFF', borderRadius: 16, padding: 16, elevation: 2 },
   label: { fontSize: 14, color: '#111827', textAlign: 'right', marginTop: 8, marginBottom: 6 },
@@ -148,4 +206,16 @@ const styles = StyleSheet.create({
   chipTextSelected: { color: '#FFF', fontWeight: '700' },
   saveBtn: { backgroundColor: '#007AC2', borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 16 },
   saveBtnText: { color: '#FFF', fontWeight: '700', fontSize: 15 },
+
+  // --- NEW STYLES ---
+  divider: { height: 1, backgroundColor: '#E5E7EB', marginVertical: 16 },
+  sectionHeader: { fontSize: 16, fontWeight: '700', color: '#111827', marginBottom: 12, textAlign: 'right' },
+  conditionRow: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  conditionLabel: { fontSize: 14, color: '#374151' },
+  pillContainer: { flexDirection: 'row', borderWidth: 1, borderColor: '#007AC2', borderRadius: 8, overflow: 'hidden' },
+  pill: { paddingVertical: 6, paddingHorizontal: 16, backgroundColor: '#fff', minWidth: 50, alignItems: 'center' },
+  pillDivider: { width: 1, backgroundColor: '#007AC2' },
+  pillActive: { backgroundColor: '#007AC2' },
+  pillText: { color: '#007AC2', fontWeight: '600', fontSize: 13 },
+  pillTextActive: { color: '#fff' }
 });

@@ -1,23 +1,41 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react'; // Added useCallback
 import {
   Animated, Dimensions, Easing, StyleSheet, Text, TextInput,
   TouchableOpacity, View, ScrollView, Alert
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import TopBar from '../components/TopBar';
-import { useRouter } from 'expo-router';
-// Import the service
+import { useRouter, useFocusEffect } from 'expo-router'; // Added useFocusEffect
 import { VitalsService } from '../services/vitals';
+import { MetricsService } from '../services/metrics';
+import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
 
 export default function VitalsGlucose() {
   const router = useRouter();
 
-  // سكري فقط
   const [mode, setMode] = useState<'manual' | 'auto'>('auto');
   const [measuring, setMeasuring] = useState(false);
   const [gVal, setGVal] = useState<number | null>(110);
   const [mGlu, setMGlu] = useState('');
-  const [loading, setLoading] = useState(false); // Add loading state
+  const [loading, setLoading] = useState(false);
+  
+  // Condition state
+  const [hasDiabetes, setHasDiabetes] = useState(false);
+
+  // --- FIX: Use useFocusEffect instead of useEffect ---
+  useFocusEffect(
+    useCallback(() => {
+      async function loadCondition() {
+          const sid = await getSelfSubjectIdCached();
+          if (sid) {
+              const m = await MetricsService.getSubjectMetrics(sid);
+              // Ensure we default to false if undefined
+              if (m) setHasDiabetes(!!m.hasDiabetes);
+          }
+      }
+      loadCondition();
+    }, [])
+  );
 
   // أنيميشن
   const scaleAnim = useRef(new Animated.Value(1)).current;
@@ -31,7 +49,6 @@ export default function VitalsGlucose() {
     } else { scaleAnim.stopAnimation(); scaleAnim.setValue(1); }
   }, [measuring]);
 
-  // --- NEW: Function to save to API ---
   const saveToDatabase = async (glucose: number) => {
     setLoading(true);
     try {
@@ -56,21 +73,28 @@ export default function VitalsGlucose() {
     if (mode !== 'auto') return;
     setMeasuring(true); setGVal(null);
     setTimeout(() => { 
-        const val = 110;
-        setGVal(val); 
-        setMeasuring(false); 
-        // Save auto reading
-        saveToDatabase(val);
+        const val = 110; setGVal(val); setMeasuring(false); saveToDatabase(val);
     }, 3000);
   };
 
-  // تصنيف بسيط عام
-  const status =
-    gVal != null
-      ? gVal < 70 ? { label: 'منخفض', color: '#3B82F6' }
-      : gVal > 180 ? { label: 'مرتفع', color: '#DC2626' }
-      : { label: 'طبيعي', color: '#16A34A' }
-      : { label: '...', color: '#9CA3AF' };
+  // --- LOGIC CHANGE ---
+  const getStatus = (val: number | null) => {
+    if (val == null) return { label: '...', color: '#9CA3AF' };
+
+    if (hasDiabetes) {
+       // Logic for Diabetic (Higher tolerance)
+       if (val < 70) return { label: 'منخفض', color: '#3B82F6' };
+       if (val > 200) return { label: 'مرتفع', color: '#DC2626' };
+       return { label: 'طبيعي (لمريض سكري)', color: '#16A34A' };
+    } else {
+       // Logic for Healthy
+       if (val < 70) return { label: 'منخفض', color: '#3B82F6' };
+       if (val > 140) return { label: 'مرتفع (احتمال سكري)', color: '#F59E0B' };
+       return { label: 'طبيعي', color: '#16A34A' };
+    }
+  };
+
+  const status = getStatus(gVal);
 
   return (
     <View style={styles.screen}>
@@ -88,8 +112,7 @@ export default function VitalsGlucose() {
           label="الضغط"
           icon={<Ionicons name="fitness-outline" size={18} color="#6C737F" />}
           active={false}
-          
-onPress={() => router.replace('./vitals-bloodpressure')} // 👈 عدّل المسار
+          onPress={() => router.replace('./vitals-bloodpressure')} 
         />
       </View>
 
@@ -116,7 +139,7 @@ onPress={() => router.replace('./vitals-bloodpressure')} // 👈 عدّل الم
 
           {/* كرت واحد */}
           <View style={styles.cardsRow}>
-            <MiniCard label="Glucose" value={gVal != null ? `${gVal} mg/dl` : '--'} />
+            <MiniCard label="الجلوكوز" value={gVal != null ? `${gVal} mg/dl` : '--'} />
             <View style={{ flex: 1, marginHorizontal: 4 }} />
             <View style={{ flex: 1, marginHorizontal: 4 }} />
           </View>
@@ -126,8 +149,7 @@ onPress={() => router.replace('./vitals-bloodpressure')} // 👈 عدّل الم
             <View style={styles.manualBox}>
               <TextInput
                 style={styles.input}
-                placeholder="سكر الدم الحالي |(mg/dl)"
-                placeholderTextColor="#007AC2"
+                placeholder="سكر الدم الحالي (mg/dl)"
                 keyboardType="numeric"
                 value={mGlu}
                 onChangeText={setMGlu}
@@ -138,13 +160,8 @@ onPress={() => router.replace('./vitals-bloodpressure')} // 👈 عدّل الم
                 disabled={loading}
                 onPress={()=>{
                   const v = Number(mGlu); 
-                  if (!isNaN(v)) {
-                      setGVal(v);
-                      // Save manual reading
-                      saveToDatabase(v);
-                  } else {
-                      Alert.alert("تنبيه", "الرجاء إدخال رقم صحيح");
-                  }
+                  if (!isNaN(v)) { setGVal(v); saveToDatabase(v); }
+                  else { Alert.alert("تنبيه", "الرجاء إدخال رقم صحيح"); }
                 }}
               >
                 <Text style={styles.primaryBtnText}>{loading ? "جاري الحفظ..." : "حساب وتصنيف القراءة"}</Text>

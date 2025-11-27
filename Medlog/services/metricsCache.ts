@@ -7,6 +7,8 @@ export type SubjectMetrics = {
   weightKg?: number;
   bloodType?: string;   // local-only until API supports it
   updatedAt?: string;
+  hasDiabetes?: boolean;
+  hasHighBp?: boolean;
 };
 
 const key = (sid: string) => `metrics/${sid}`;
@@ -27,28 +29,48 @@ export async function hydrateMetrics(subjectId: string): Promise<SubjectMetrics>
   const cached = await getCachedMetrics(subjectId);
   if (cached) return cached;
 
-  // fetch from API (height/weight only)
-  const apiData = await getSubjectMetrics(subjectId); // {heightCm, weightKg, updatedAt?}
+  // fetch from API (height/weight/conditions)
+  const apiData = await getSubjectMetrics(subjectId); 
+  // apiData now returns hasDiabetes, hasHighBp, heightCm, weightKg from the updated backend
+  
   const merged: SubjectMetrics = {
     heightCm: apiData?.heightCm ?? undefined,
     weightKg: apiData?.weightKg ?? undefined,
     updatedAt: apiData?.updatedAt ?? undefined,
+    // Map new API fields to local type
+    hasDiabetes: apiData?.hasDiabetes ?? false,
+    hasHighBp: apiData?.hasHighBp ?? false,
     // bloodType intentionally left undefined until user sets it locally
   };
   await setCachedMetrics(subjectId, merged);
   return merged;
 }
 
-/** Save height/weight on API, merge to cache */
-export async function saveMetrics(subjectId: string, patch: { heightCm?: number; weightKg?: number; }): Promise<SubjectMetrics> {
+/** Save metrics on API, merge to cache */
+export async function saveMetrics(
+  subjectId: string, 
+  patch: { 
+    heightCm?: number; 
+    weightKg?: number; 
+    hasDiabetes?: boolean; 
+    hasHighBp?: boolean 
+  }
+): Promise<SubjectMetrics> {
+  // Save to API
   const saved = await upsertSubjectMetrics(subjectId, patch);
+  
+  // Merge with current cache to preserve local-only fields like bloodType
   const current = (await getCachedMetrics(subjectId)) ?? {};
+  
   const merged: SubjectMetrics = {
     ...current,
     heightCm: saved?.heightCm ?? current.heightCm,
     weightKg: saved?.weightKg ?? current.weightKg,
+    hasDiabetes: saved?.hasDiabetes ?? current.hasDiabetes,
+    hasHighBp: saved?.hasHighBp ?? current.hasHighBp,
     updatedAt: saved?.updatedAt ?? current.updatedAt,
   };
+  
   await setCachedMetrics(subjectId, merged);
   return merged;
 }
