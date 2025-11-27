@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "dgSpecHash": "9vzTcEXT/oI=",
+  "success": true,
+  "projectFilePath": "/Users/mohammedomar/Desktop/Senior-Project---Medlog/Medlog-API/src/Medlog.Domain/Medlog.Domain.csproj",
+  "expectedPackageFiles": [
+    "/Users/mohammedomar/.nuget/packages/microsoft.extensions.dependencyinjection.abstractions/8.0.2/microsoft.extensions.dependencyinjection.abstractions.8.0.2.nupkg.sha512",
+    "/Users/mohammedomar/.nuget/packages/microsoft.extensions.logging.abstractions/8.0.2/microsoft.extensions.logging.abstractions.8.0.2.nupkg.sha512",
+    "/Users/mohammedomar/.nuget/packages/npgsql/9.0.4/npgsql.9.0.4.nupkg.sha512"
+  ],
+  "logs": []
+}
