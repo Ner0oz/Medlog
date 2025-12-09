@@ -358,12 +358,11 @@ useEffect(() => {
       <ScrollView contentContainerStyle={{ padding: scale(16), paddingBottom: scale(40) }} showsVerticalScrollIndicator={false}>
         {/* Account basics */}
         <Section title="حسابي" icon={<Ionicons name="person-circle-outline" size={18} color="#007AC2" />}>
-            <Row label="الطول" value={heightText} />
-            <Row label="الوزن" value={weightText} />
-            <Row label="فصيلة الدم" value={bloodText} />
-            {/* --- NEW ROWS --- */}
-            <Row label="داء السكري" value={diabetesText} />
-            <Row label="ضغط الدم" value={bpText} last />
+            <Row label={heightText} value="الطول :" />
+            <Row label={weightText} value="الوزن :" />
+            <Row label={bloodText} value="فصيلة الدم :"/>
+            <Row label={diabetesText} value="داء السكري :" />
+            <Row label={bpText} last value="ضغط الدم :" />
             <PrimaryButton label="تعديل" onPress={() => router.push('./edit-health')} />
         </Section>
 
@@ -600,8 +599,8 @@ const styles = StyleSheet.create({
   sectionIcon: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#E6F3FA', alignItems: 'center', justifyContent: 'center' },
 
   row: { marginBottom: scale(12) },
-  rowLabel: { fontSize: 14, color: '#111827', textAlign: 'right' },
-  rowValue: { fontSize: 14, color: '#6C737F', textAlign: 'right', marginBottom: 6 },
+  rowLabel: { fontSize: 15, color: '#6C737F', textAlign: 'right' },
+  rowValue: { fontSize: 15, color: '#000000ff', textAlign: 'right', marginBottom: 6 },
   rowValueSmall: { fontSize: 12, color: '#6C737F', textAlign: 'right' },
   rowDivider: { height: 1, backgroundColor: '#E5E7EB', marginTop: scale(12) },
 
