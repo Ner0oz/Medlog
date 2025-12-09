@@ -1,5 +1,5 @@
 // screens/VitalsScreen.tsx
-import React, { useState, useCallback } from "react";
+import React, { useCallback, useState } from "react";
 import {
   View,
   Text,
@@ -12,56 +12,117 @@ import {
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import TopBar from "../components/TopBar";
 import { useRouter, useFocusEffect } from "expo-router";
-// --- NEW IMPORTS ---
+// Import services
 import { getSelfSubjectIdCached } from "../services/selfSubjectIdCache";
 import { hydrateMetrics } from "../services/metricsCache";
+import { VitalsService } from "../services/vitals"; // Import Vitals Service
 
 export default function VitalsScreen() {
   const router = useRouter();
 
-  // --- NEW STATE ---
+  // State for Conditions
   const [hasDiabetes, setHasDiabetes] = useState<boolean | null>(null);
   const [hasHighBp, setHasHighBp] = useState<boolean | null>(null);
   const [loaded, setLoaded] = useState(false);
 
-  // --- NEW EFFECT ---
+  // State for Latest Readings
+  const [latestGlucose, setLatestGlucose] = useState<number | null>(null);
+  const [latestBp, setLatestBp] = useState<string | null>(null);
+
+  // Load everything when screen focuses
   useFocusEffect(
     useCallback(() => {
-      (async () => {
-        try {
-          const sid = await getSelfSubjectIdCached();
-          if (sid) {
-            const data = await hydrateMetrics(sid);
-            if (data) {
-              setHasDiabetes(data.hasDiabetes ?? false);
-              setHasHighBp(data.hasHighBp ?? false);
-              setLoaded(true);
-            }
-          }
-        } catch (e) { /* ignore */ }
-      })();
+      loadAllData();
     }, [])
   );
 
-  const getStatus = (type: "glucose" | "bp", value: any) => {
-    if (type === "glucose") {
-      if (value < 70) return { label: "منخفض", style: styles.badgeLow };
-      if (value > 180) return { label: "مرتفع", style: styles.badgeHigh };
-      return { label: "طبيعي", style: styles.badgeNormal };
+  async function loadAllData() {
+    try {
+      const sid = await getSelfSubjectIdCached();
+      if (sid) {
+        // 1. Load Metrics (Conditions)
+        const metrics = await hydrateMetrics(sid);
+        if (metrics) {
+          setHasDiabetes(metrics.hasDiabetes ?? false);
+          setHasHighBp(metrics.hasHighBp ?? false);
+          setLoaded(true);
+        }
+
+        // 2. Load Vitals History
+        const allVitals: any[] = await VitalsService.getMyVitals();
+        
+        // Find latest Glucose
+        const glucoseLogs = allVitals
+          .filter((v) => v.type === 'BloodSugar')
+          .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime());
+        
+        if (glucoseLogs.length > 0) {
+          setLatestGlucose(glucoseLogs[glucoseLogs.length - 1].value1);
+        } else {
+          setLatestGlucose(null);
+        }
+
+        // Find latest BP
+        const bpLogs = allVitals
+          .filter((v) => v.type === 'BloodPressure')
+          .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime());
+
+        if (bpLogs.length > 0) {
+          const last = bpLogs[bpLogs.length - 1];
+          setLatestBp(`${Math.round(last.value1)} / ${Math.round(last.value2)}`);
+        } else {
+          setLatestBp(null);
+        }
+      }
+    } catch (e) {
+      console.log("Error loading vitals data", e);
     }
+  }
+
+  // --- UPDATED LOGIC (Matches your other screens) ---
+  const getStatus = (type: "glucose" | "bp", value: any) => {
+    if (!value) return { label: "...", style: styles.badgeNormal };
+
+    if (type === "glucose") {
+      const val = Number(value);
+      if (hasDiabetes) {
+         // Diabetic Logic
+         if (val < 70) return { label: "منخفض", style: styles.badgeLow };
+         if (val > 180) return { label: "مرتفع", style: styles.badgeHigh }; // Adjusted for simplicity
+         return { label: "طبيعي", style: styles.badgeNormal };
+      } else {
+         // Normal Logic
+         if (val < 70) return { label: "منخفض", style: styles.badgeLow };
+         if (val > 140) return { label: "مرتفع", style: styles.badgeHigh }; // Adjusted for simplicity
+         return { label: "طبيعي", style: styles.badgeNormal };
+      }
+    }
+
     if (type === "bp") {
-      const [sys, dia] = value.split("/").map((v: string) => parseInt(v.trim()));
-      if (sys < 90 || dia < 60) return { label: "منخفض", style: styles.badgeLow };
-      if (sys > 130 || dia > 85) return { label: "مرتفع", style: styles.badgeHigh };
-      return { label: "طبيعي", style: styles.badgeNormal };
+      // Parse "120 / 80" string
+      const parts = value.split("/");
+      if (parts.length < 2) return { label: "...", style: styles.badgeNormal };
+      
+      const sys = parseInt(parts[0].trim());
+      const dia = parseInt(parts[1].trim());
+
+      if (hasHighBp) {
+         // High BP Patient Logic
+         if (sys > 150 || dia > 95) return { label: "مرتفع", style: styles.badgeHigh };
+         if (sys < 100 || dia < 60) return { label: "منخفض", style: styles.badgeLow };
+         return { label: "طبيعي", style: styles.badgeNormal };
+      } else {
+         // Normal Logic
+         if (sys > 120 || dia > 80) return { label: "مرتفع", style: styles.badgeHigh }; // Simplified label
+         if (sys < 90 || dia < 60) return { label: "منخفض", style: styles.badgeLow };
+         return { label: "طبيعي", style: styles.badgeNormal };
+      }
     }
     return { label: "غير معروف", style: styles.badgeNormal };
   };
 
-  const glucoseValue = 190;
-  const bpValue = "93 / 61";
-  const glucoseStatus = getStatus("glucose", glucoseValue);
-  const bpStatus = getStatus("bp", bpValue);
+  const glucoseStatus = getStatus("glucose", latestGlucose);
+  const bpStatus = getStatus("bp", latestBp);
 
   return (
     <View style={styles.root}>
@@ -86,14 +147,12 @@ export default function VitalsScreen() {
         <View style={styles.quickRow}>
           <View style={styles.quickBox}>
             <Text style={styles.quickTitle}>داء السكري</Text>
-            {/* --- CHANGED --- */}
             <Text style={styles.quickValue}>
               {loaded ? (hasDiabetes ? "نعم" : "لا") : "--"}
             </Text>
           </View>
           <View style={styles.quickBox}>
             <Text style={styles.quickTitle}>ضغط الدم</Text>
-            {/* --- CHANGED --- */}
             <Text style={styles.quickValue}>
               {loaded ? (hasHighBp ? "نعم" : "لا") : "--"}
             </Text>
@@ -119,7 +178,8 @@ export default function VitalsScreen() {
               <View style={{ alignItems: "flex-end" }}>
                 <Text style={styles.cardTitle}>سكر الدم</Text>
                 <Text style={styles.cardUnit}>mg/dL</Text>
-                <Text style={styles.cardValue}>{glucoseValue}</Text>
+                {/* UPDATED: Show real value or placeholder */}
+                <Text style={styles.cardValue}>{latestGlucose ?? '--'}</Text>
               </View>
             </View>
 
@@ -148,7 +208,8 @@ export default function VitalsScreen() {
               <View style={{ alignItems: "flex-end" }}>
                 <Text style={styles.cardTitle}>ضغط الدم</Text>
                 <Text style={styles.cardUnit}>mmHg</Text>
-                <Text style={styles.cardValue}>{bpValue}</Text>
+                {/* UPDATED: Show real value or placeholder */}
+                <Text style={styles.cardValue}>{latestBp ?? '-- / --'}</Text>
               </View>
             </View>
 

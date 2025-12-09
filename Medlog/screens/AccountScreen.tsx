@@ -184,19 +184,24 @@ export default function AccountScreen() {
     );
   }
 
-
+// --- METRICS DISPLAY LOGIC ---
 const [heightText, setHeightText] = useState('—');
 const [weightText, setWeightText] = useState('—');
 const [bloodText, setBloodText]   = useState('—');
+const [diabetesText, setDiabetesText] = useState('—');
+const [bpText, setBpText] = useState('—');
 
 async function loadBasicsOnce() {
   const sid = await getSelfSubjectIdCached();
   if (!sid) return;
   // Prefer cache; if empty, hydrate once (will fetch then cache)
   const m = (await getCachedMetrics(sid)) ?? (await hydrateMetrics(sid));
+  
   if (m?.heightCm != null) setHeightText(`${m.heightCm} سم`);
   if (m?.weightKg != null) setWeightText(`${m.weightKg} كجم`);
   if (m?.bloodType) setBloodText(m.bloodType);
+  if (m?.hasDiabetes !== undefined) setDiabetesText(m.hasDiabetes ? 'نعم' : 'لا');
+  if (m?.hasHighBp !== undefined) setBpText(m.hasHighBp ? 'نعم' : 'لا');
 }
 
 // load on mount and whenever screen focused (but from cache)
@@ -353,10 +358,13 @@ useEffect(() => {
       <ScrollView contentContainerStyle={{ padding: scale(16), paddingBottom: scale(40) }} showsVerticalScrollIndicator={false}>
         {/* Account basics */}
         <Section title="حسابي" icon={<Ionicons name="person-circle-outline" size={18} color="#007AC2" />}>
-<Row label="الطول (سم)" value={heightText} />
-<Row label="الوزن (كجم)" value={weightText} />
-<Row label="فصيلة الدم" value={bloodText} last />
-          <PrimaryButton label="تعديل" onPress={() => router.push('./edit-health')} />
+            <Row label="الطول" value={heightText} />
+            <Row label="الوزن" value={weightText} />
+            <Row label="فصيلة الدم" value={bloodText} />
+            {/* --- NEW ROWS --- */}
+            <Row label="داء السكري" value={diabetesText} />
+            <Row label="ضغط الدم" value={bpText} last />
+            <PrimaryButton label="تعديل" onPress={() => router.push('./edit-health')} />
         </Section>
 
         {/* Link code */}
