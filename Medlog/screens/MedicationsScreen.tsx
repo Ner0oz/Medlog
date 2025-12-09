@@ -17,11 +17,11 @@ import {
 import { getSelfSubjectIdCached } from "../services/selfSubjectIdCache";
 
 /* ===== Helpers for display ===== */
-function fmtDate(d: string, locale: "ar" | "en" = "ar") {
+function fmtDate(d: string, locale: "ar" | "en" = "en") {
   // d = "YYYY-MM-DD"
   const [y, m, day] = d.split("-").map(Number);
   const date = new Date(y, m - 1, day);
-  const loc = locale === "ar" ? "ar-SA" : "en-US";
+  const loc = locale === "ar" ? "en-US" : "en-US";
   return new Intl.DateTimeFormat(loc, {
     day: "numeric",
     month: "long",
