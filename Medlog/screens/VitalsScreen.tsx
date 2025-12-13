@@ -22,6 +22,8 @@ export default function VitalsScreen() {
   const { subjectId: subjectIdParam } = useLocalSearchParams<{ subjectId?: string }>();
   const subjectIdFromRoute = Array.isArray(subjectIdParam) ? subjectIdParam[0] : subjectIdParam;
 
+  const [subjectId, setSubjectId] = useState<string | null>(null);
+
   // State for Conditions
   const [hasDiabetes, setHasDiabetes] = useState<boolean | null>(null);
   const [hasHighBp, setHasHighBp] = useState<boolean | null>(null);
@@ -31,17 +33,15 @@ export default function VitalsScreen() {
   const [latestGlucose, setLatestGlucose] = useState<number | null>(null);
   const [latestBp, setLatestBp] = useState<string | null>(null);
 
-  // Load everything when screen focuses
   useFocusEffect(
-    useCallback(() => {
-      loadAllData();
-    }, [])
+    useCallback(() => { loadAllData(); }, [subjectIdFromRoute])
   );
 
 async function loadAllData() {
   try {
     const sid = subjectIdFromRoute || (await getSelfSubjectIdCached());
     if (!sid) return;
+    setSubjectId(sid);
 
     // 1) metrics/conditions for THIS subject
     const metrics = await hydrateMetrics(sid);
@@ -50,28 +50,27 @@ async function loadAllData() {
     setLoaded(true);
 
     // 2) vitals for THIS subject
-    const allVitals: any[] = await VitalsService.getVitalsBySubject(sid);
+      const allVitals: any[] = await VitalsService.getVitalsBySubject(sid);
 
-    // latest glucose
-    const glucoseLogs = allVitals
-      .filter(v => v.type === 'BloodSugar')
-      .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime());
-    setLatestGlucose(glucoseLogs.length ? glucoseLogs[glucoseLogs.length - 1].value1 : null);
+      const glucoseLogs = allVitals
+        .filter(v => v.type === 'BloodSugar')
+        .sort((a,b)=> new Date(a.recordedAt).getTime()-new Date(b.recordedAt).getTime());
+      setLatestGlucose(glucoseLogs.length ? glucoseLogs[glucoseLogs.length-1].value1 : null);
 
-    // latest blood pressure
-    const bpLogs = allVitals
-      .filter(v => v.type === 'BloodPressure')
-      .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime());
-    if (bpLogs.length) {
-      const last = bpLogs[bpLogs.length - 1];
-      setLatestBp(`${Math.round(last.value1)} / ${Math.round(last.value2)}`);
-    } else {
-      setLatestBp(null);
-    }
-  } catch (e) {
-    console.log("Error loading vitals data", e);
-  }
+const bpLogs = allVitals
+  .filter(v => v.type === 'BloodPressure')
+  .sort((a,b)=> new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime());
+
+if (bpLogs.length) {
+  const last = bpLogs[bpLogs.length - 1];
+  setLatestBp(`${Math.round(last.value1)} / ${Math.round(last.value2)}`);
+} else {
+  setLatestBp(null);
 }
+    } catch (e) {
+      console.log("Error loading vitals data", e);
+    }
+  }
 
 
   // --- UPDATED LOGIC (Matches your other screens) ---
@@ -164,7 +163,10 @@ async function loadAllData() {
           <TouchableOpacity
             activeOpacity={0.9}
             style={[styles.card, { flexDirection: "row-reverse" }]}
-            onPress={() => router.push("/(main)/vitals-glucosegraph")}>
+            onPress={() =>
+            router.push({ pathname: "/(main)/vitals-glucosegraph", params: subjectId ? { subjectId } : {} })
+            }
+            >
             {/* يمين: الأيقونة + البيانات */}
             <View style={styles.cardRight}>
               <View style={styles.iconWrap}>
@@ -194,7 +196,10 @@ async function loadAllData() {
           <TouchableOpacity
             activeOpacity={0.9}
             style={[styles.card, { flexDirection: "row-reverse" }]}
-            onPress={() => router.push("/(main)/vitals-bloodpressuregraph")}>
+          onPress={() =>
+            router.push({ pathname: "/(main)/vitals-bloodpressuregraph", params: subjectId ? { subjectId } : {} })
+          }
+        >
             {/* يمين */}
             <View style={styles.cardRight}>
               <View style={styles.iconWrap}>

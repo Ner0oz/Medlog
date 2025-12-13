@@ -1,19 +1,14 @@
 import React, { useState, useCallback } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  StatusBar,
-  ActivityIndicator,
-  Dimensions,
-  TouchableOpacity
+  View, Text, StyleSheet, SafeAreaView, StatusBar,
+  ActivityIndicator, Dimensions, TouchableOpacity
 } from "react-native";
-import { useRouter, useFocusEffect } from "expo-router";
+import { useRouter, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { LineChart } from "react-native-gifted-charts";
 import { Ionicons } from "@expo/vector-icons";
 import TopBar from "../components/TopBar";
 import { VitalsService } from "../services/vitals";
+import { getSelfSubjectIdCached } from "../services/selfSubjectIdCache";
 
 const BG = "#F7FAFC";
 const SCREEN_WIDTH = Dimensions.get("window").width;
@@ -21,19 +16,20 @@ type TimeRange = 'week' | 'month' | 'year';
 
 export default function VitalsBloodPressureGraphScreen() {
   const router = useRouter();
+  const { subjectId: subjectIdParam } = useLocalSearchParams<{ subjectId?: string }>();
+  const subjectIdFromRoute = Array.isArray(subjectIdParam) ? subjectIdParam[0] : subjectIdParam;
+
   const [loading, setLoading] = useState(true);
-  
   const [sysData, setSysData] = useState<any[]>([]);
   const [diaData, setDiaData] = useState<any[]>([]);
   const [range, setRange] = useState<TimeRange>('week');
-  
-  // The "Cursor" - Defaults to today
   const [currentDate, setCurrentDate] = useState(new Date());
+
 
   useFocusEffect(
     useCallback(() => {
       loadData();
-    }, [range, currentDate]) // Reload when range OR date changes
+    }, [range, currentDate, subjectIdFromRoute])
   );
 
   // --- NAVIGATION HELPER ---
@@ -48,7 +44,10 @@ export default function VitalsBloodPressureGraphScreen() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const allVitals: any[] = await VitalsService.getMyVitals();
+      const sid = subjectIdFromRoute || (await getSelfSubjectIdCached());
+      if (!sid) { setSysData([]); setDiaData([]); return; }
+
+      const allVitals: any[] = await VitalsService.getVitalsBySubject(sid);
       
       // 1. Determine Start & End Dates based on currentDate
       const start = new Date(currentDate);

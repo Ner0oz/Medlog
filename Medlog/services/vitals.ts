@@ -12,9 +12,7 @@ export interface CreateVitalDto {
   recordedAt: string; // ISO string
 }
 
-// ---- Backward-compatible (kept) ----
 export const VitalsService = {
-  // Old self-only endpoints (kept so nothing else crashes if used somewhere)
   getMyVitals: async () => {
     const { data } = await api.get('/vitals');
     return data;
@@ -29,16 +27,17 @@ export const VitalsService = {
     await api.delete(`/vitals/${id}`);
   },
 
-  // ---- NEW subject-aware endpoints ----
-  /** Get vitals for a specific subject (self or dependent) */
   getVitalsBySubject: async (subjectId: string) => {
     const { data } = await api.get('/vitals', { params: { subjectId } });
     return data as any[];
   },
 
-  /** Create a vital record for a specific subject */
-  createVitalForSubject: async (payload: CreateVitalDto & { subjectId: string }) => {
-    const { data } = await api.post('/vitals', payload);
+  /** ✅ IMPORTANT: subjectId goes in query params, not body */
+  createVitalForSubject: async (
+    payload: CreateVitalDto & { subjectId: string }
+  ) => {
+    const { subjectId, ...body } = payload;
+    const { data } = await api.post('/vitals', body, { params: { subjectId } });
     return data;
   },
 };

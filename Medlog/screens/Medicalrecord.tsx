@@ -11,33 +11,41 @@ import {
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import TopBar from "../components/TopBar";
-import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useRouter, router, useLocalSearchParams, useFocusEffect } from "expo-router";
+import { useEffect, useState, useCallback } from "react";
 import { getSelfSubjectIdCached } from "../services/selfSubjectIdCache";
 import { getCachedMetrics, hydrateMetrics } from "../services/metricsCache";
-
+import { getSelectedSubjectId, setSelectedSubjectId as saveSelectedSubjectId,} from "../services/subjectSelection";
 
 export default function Medicalrecord() {
+const router = useRouter();
 const { subjectId: subjectIdParam } = useLocalSearchParams<{ subjectId?: string }>();
 const subjectIdFromRoute = Array.isArray(subjectIdParam) ? subjectIdParam[0] : subjectIdParam;
 
+const [activeSubjectId, setActiveSubjectId] = useState<string | null>(null);
 const [heightText, setHeightText] = useState('--');
 const [weightText, setWeightText] = useState('--');
 const [bloodText, setBloodText]   = useState('--');
 
-useEffect(() => {
-  (async () => {
-    const sid = subjectIdFromRoute || (await getSelfSubjectIdCached());
-    if (!sid) return;
-    const m = (await getCachedMetrics(sid)) ?? (await hydrateMetrics(sid));
-    if (m?.heightCm != null) setHeightText(`${m.heightCm} سم`);
-    if (m?.weightKg != null) setWeightText(`${m.weightKg} كجم`);
-    if (m?.bloodType) setBloodText(m.bloodType);
-  })();
-}, [subjectIdFromRoute]);
-
-
-
+  useFocusEffect(useCallback(() => {
+    let cancelled = false;
+    (async () => {
+      const saved = await getSelectedSubjectId().catch(() => null);
+      const self  = await getSelfSubjectIdCached().catch(() => null);
+      const sid   = subjectIdFromRoute || saved || self;
+      if (!cancelled && sid) {
+        setActiveSubjectId(sid);
+        await saveSelectedSubjectId(sid);
+        // load metrics for this subject
+        const m = (await getCachedMetrics(sid)) ?? (await hydrateMetrics(sid));
+        if (m?.heightCm != null) setHeightText(`${m.heightCm} سم`);
+        if (m?.weightKg != null) setWeightText(`${m.weightKg} كجم`);
+        if (m?.bloodType)        setBloodText(m.bloodType);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [subjectIdFromRoute]));
+  
   return (
     <View style={styles.root}>
       {/* ✅ التوب بار ملتصق بالأعلى مباشرة */}

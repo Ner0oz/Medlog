@@ -8,13 +8,14 @@ import {
   ActivityIndicator,
   Alert,
 } from "react-native";
-import { useRouter } from "expo-router";
 import TopBar from "../components/TopBar";
 import {
   getMedicationsSummary,
   type MedicationSummaryItem,
 } from "../services/medications";
 import { getSelfSubjectIdCached } from "../services/selfSubjectIdCache";
+import { useRouter, useLocalSearchParams } from "expo-router";
+import { getSelectedSubjectId } from "../services/subjectSelection";
 
 /* ===== Helpers for display ===== */
 function fmtDate(d: string, locale: "ar" | "en" = "en") {
@@ -87,8 +88,10 @@ function buildPeriod(
 /* ===== Screen ===== */
 export default function MedicationsScreen() {
   const router = useRouter();
-  const [lang] = useState<"ar" | "en">("ar");
+  const { subjectId: subjectIdParam } = useLocalSearchParams<{ subjectId?: string }>();
+  const subjectIdFromRoute = Array.isArray(subjectIdParam) ? subjectIdParam[0] : subjectIdParam;
 
+  const [lang] = useState<"ar" | "en">("ar");
   const [loading, setLoading] = useState(true);
   const [current, setCurrent] = useState<MedicationSummaryItem[]>([]);
   const [completed, setCompleted] = useState<MedicationSummaryItem[]>([]);
@@ -97,12 +100,16 @@ export default function MedicationsScreen() {
     (async () => {
       try {
         setLoading(true);
-        const subjectId = await getSelfSubjectIdCached();
+        const saved = await getSelectedSubjectId().catch(() => null);
+        const self  = await getSelfSubjectIdCached().catch(() => null);
+        const subjectId = subjectIdFromRoute || saved || self;
+
         if (!subjectId) {
           Alert.alert("تنبيه", "لم يتم العثور على المريض الحالي (Subject).");
           setLoading(false);
           return;
         }
+
         const data = await getMedicationsSummary({ subjectId });
         setCurrent(data.current ?? []);
         setCompleted(data.completed ?? []);
@@ -113,7 +120,7 @@ export default function MedicationsScreen() {
         setLoading(false);
       }
     })();
-  }, []);
+  }, [subjectIdFromRoute]);
 
   return (
     <View style={styles.safe}>

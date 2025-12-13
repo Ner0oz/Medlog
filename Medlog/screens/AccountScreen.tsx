@@ -50,6 +50,7 @@ export default function AccountScreen() {
   // ---- self subject id (fetched from API) ----
   const [selfSubjectId, setSelfSubjectId] = useState<string | null>(null);
   const [selfLoading, setSelfLoading] = useState(true);
+  const [selfFileUri, setSelfFileUri] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -65,9 +66,22 @@ export default function AccountScreen() {
     return () => { cancelled = true; };
   }, []);
 
-  // ---- avatar (signed view URL) ----
-  const { selfLocalUri, refreshSelf, clearSelf } = useAvatarCache();
+// Convert self avatar to a stable local file path (no signed URL)
+useEffect(() => {
+  let cancelled = false;
+  (async () => {
+    if (!selfSubjectId) { setSelfFileUri(null); return; }
+    try {
+      const uri = await cacheAvatarFromApi(selfSubjectId); // downloads to file:// and caches
+      if (!cancelled) setSelfFileUri(uri ?? null);
+    } catch {
+      if (!cancelled) setSelfFileUri(null);
+    }
+  })();
+  return () => { cancelled = true; };
+}, [selfSubjectId]);
 
+  // ---- avatar (signed view URL) ----
   // ---- PICK / PREVIEW / RESIZE / UPLOAD ----
   const [previewUri, setPreviewUri] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -132,8 +146,10 @@ export default function AccountScreen() {
     // 5) Persist storage path on the profile
     await setAvatarPath(selfSubjectId, path);
 
-    // 6) Refresh signed view URL (cache-bust)
-    await refreshSelf();      // <-- re-cache & update context once
+  // 6) Bust local file cache then recache the new photo
+  await removeLocalAvatar(selfSubjectId);
+  const fresh = await cacheAvatarFromApi(selfSubjectId);
+  setSelfFileUri(fresh ?? null);
     setModalOpen(false);
     setPreviewUri(null);
     Alert.alert('تم', 'تم تحديث صورتك الشخصية.');
@@ -159,7 +175,7 @@ export default function AccountScreen() {
               if (!selfSubjectId) return;
               await clearAvatarPath(selfSubjectId);   // server
               await removeLocalAvatar(selfSubjectId); // local file
-              await clearSelf();   
+              setSelfFileUri(null);  
               Alert.alert('تم', 'تم حذف صورتك الشخصية.');
             } catch (e: any) {
               console.error(e);
@@ -308,8 +324,11 @@ useEffect(() => {
             // 2) clear local caches (avatars dir, cached ids, local prefs…)
             await clearAllAppData();
 
-            // 3) clear avatar context (so UI updates immediately)
-            try { await clearSelf(); } catch {}
+            // 3) clear avatar local file state
+            try {
+              if (selfSubjectId) await removeLocalAvatar(selfSubjectId);
+            } catch {}
+            setSelfFileUri(null);
 
             // 4) clear auth (headers + tokens)
             await logout();
@@ -326,26 +345,6 @@ useEffect(() => {
   );
 }
 
-const [activeAvatarUri, setActiveAvatarUri] = useState<string | null>(null);
-
-useEffect(() => {
-  let cancelled = false;
-  (async () => {
-    const saved = await getSelectedSubjectId();
-    const me = await getSelfSubjectIdCached();
-    const activeId = saved ?? me ?? null;
-
-    if (!activeId || (me && activeId === me)) {
-      if (!cancelled) setActiveAvatarUri(selfLocalUri ?? null);
-    } else {
-      const uri = await cacheAvatarFromApi(activeId).catch(() => null);
-      if (!cancelled) setActiveAvatarUri(uri);
-    }
-  })();
-  return () => { cancelled = true; };
-}, [selfLocalUri]);
-
-
   return (
     <View style={styles.screen}>
       {/* Top Bar */}
@@ -358,8 +357,8 @@ useEffect(() => {
         <View style={styles.profileRow}>
           <TouchableOpacity onPress={onPressAvatar} activeOpacity={0.9}>
             <Image
- key={selfLocalUri ?? 'placeholder'}
- source={activeAvatarUri ? { uri: activeAvatarUri } : AVATAR}
+              key={(selfFileUri ?? 'placeholder') + ''}
+              source={selfFileUri ? { uri: selfFileUri } : AVATAR}
   style={styles.avatar}
   onError={(e) => {
     console.log('Avatar <Image> error:', e.nativeEvent?.error);

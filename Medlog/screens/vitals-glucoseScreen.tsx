@@ -1,17 +1,20 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react'; // Added useCallback
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   Animated, Dimensions, Easing, StyleSheet, Text, TextInput,
   TouchableOpacity, View, ScrollView, Alert
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import TopBar from '../components/TopBar';
-import { useRouter, useFocusEffect } from 'expo-router'; // Added useFocusEffect
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { VitalsService } from '../services/vitals';
 import { MetricsService } from '../services/metrics';
 import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
 
 export default function VitalsGlucose() {
   const router = useRouter();
+  const { subjectId: subjectIdParam } = useLocalSearchParams<{ subjectId?: string }>();
+  const subjectIdFromRoute = Array.isArray(subjectIdParam) ? subjectIdParam[0] : subjectIdParam;
+  const [subjectId, setSubjectId] = useState<string | null>(null);
 
   const [mode, setMode] = useState<'manual' | 'auto'>('auto');
   const [measuring, setMeasuring] = useState(false);
@@ -26,15 +29,14 @@ export default function VitalsGlucose() {
   useFocusEffect(
     useCallback(() => {
       async function loadCondition() {
-          const sid = await getSelfSubjectIdCached();
-          if (sid) {
-              const m = await MetricsService.getSubjectMetrics(sid);
-              // Ensure we default to false if undefined
-              if (m) setHasDiabetes(!!m.hasDiabetes);
-          }
+        const sid = subjectIdFromRoute || (await getSelfSubjectIdCached());
+        if (!sid) return;
+        setSubjectId(sid);
+        const m = await MetricsService.getSubjectMetrics(sid);
+        if (m) setHasDiabetes(!!m.hasDiabetes);
       }
       loadCondition();
-    }, [])
+    }, [subjectIdFromRoute])
   );
 
   // أنيميشن
@@ -50,9 +52,14 @@ export default function VitalsGlucose() {
   }, [measuring]);
 
   const saveToDatabase = async (glucose: number) => {
+    if (!subjectId) {
+      Alert.alert("خطأ", "تعذر تحديد المريض.");
+      return;
+    }
     setLoading(true);
     try {
-      await VitalsService.createVital({
+      await VitalsService.createVitalForSubject({
+        subjectId,
         type: 'BloodSugar',
         value1: glucose,
         value2: null,
@@ -68,6 +75,7 @@ export default function VitalsGlucose() {
       setLoading(false);
     }
   };
+
 
   const startMeasurement = () => {
     if (mode !== 'auto') return;
@@ -108,12 +116,13 @@ export default function VitalsGlucose() {
           active={true}
           onPress={() => {}}
         />
-        <TabItem
-          label="الضغط"
-          icon={<Ionicons name="fitness-outline" size={18} color="#6C737F" />}
-          active={false}
-          onPress={() => router.replace('./vitals-bloodpressure')} 
-        />
+<TabItem
+  label="الضغط"
+  icon={<Ionicons name="fitness-outline" size={18} color="#6C737F" />}
+  active={false}
+  onPress={() => router.replace({ pathname: './vitals-bloodpressure', params: { subjectId } })}
+/>
+
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>

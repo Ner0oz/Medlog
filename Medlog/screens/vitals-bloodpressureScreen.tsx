@@ -1,17 +1,20 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react'; // Added useCallback
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   Animated, Dimensions, Easing, StyleSheet, Text, TextInput,
   TouchableOpacity, View, ScrollView, Alert
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import TopBar from '../components/TopBar';
-import { useRouter, useFocusEffect } from 'expo-router'; // Added useFocusEffect
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { VitalsService } from '../services/vitals';
 import { MetricsService } from '../services/metrics';
 import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
 
 export default function VitalsBloodPressure() {
   const router = useRouter();
+  const { subjectId: subjectIdParam } = useLocalSearchParams<{ subjectId?: string }>();
+  const subjectIdFromRoute = Array.isArray(subjectIdParam) ? subjectIdParam[0] : subjectIdParam;
+  const [subjectId, setSubjectId] = useState<string | null>(null);
 
   // ضغط فقط
   const [mode, setMode] = useState<'manual' | 'auto'>('auto');
@@ -29,15 +32,16 @@ export default function VitalsBloodPressure() {
   useFocusEffect(
     useCallback(() => {
       async function loadCondition() {
-          const sid = await getSelfSubjectIdCached();
-          if (sid) {
-              const m = await MetricsService.getSubjectMetrics(sid);
-              if (m) setHasHighBp(!!m.hasHighBp);
-          }
+        const sid = subjectIdFromRoute || (await getSelfSubjectIdCached());
+        if (!sid) return;
+        setSubjectId(sid);
+        const m = await MetricsService.getSubjectMetrics(sid);
+        if (m) setHasHighBp(!!m.hasHighBp);
       }
       loadCondition();
-    }, [])
+    }, [subjectIdFromRoute])
   );
+
 
   // أنيميشن
   const scaleAnim = useRef(new Animated.Value(1)).current;
@@ -54,11 +58,17 @@ export default function VitalsBloodPressure() {
   }, [measuring]);
 
   const saveToDatabase = async (s: number, d: number, p: number) => {
+    if (!subjectId) {
+      Alert.alert("خطأ", "تعذر تحديد المريض.");
+      return;
+    }
     setLoading(true);
     try {
-      await VitalsService.createVital({
+      await VitalsService.createVitalForSubject({
+        subjectId,
         type: 'BloodPressure',
-        value1: s, value2: d, value3: p, unit: 'mmHg', recordedAt: new Date().toISOString(),
+        value1: s, value2: d, value3: p, unit: 'mmHg',
+        recordedAt: new Date().toISOString(),
       });
       Alert.alert("نجاح", "تم حفظ القراءة بنجاح");
     } catch (error) {
@@ -68,6 +78,7 @@ export default function VitalsBloodPressure() {
       setLoading(false);
     }
   };
+
 
   const startMeasurement = () => {
     if (mode !== 'auto') return;
@@ -103,12 +114,13 @@ export default function VitalsBloodPressure() {
 
       {/* Tabs: هذه الشاشة = ضغط (نشط) — والسكري ينقل لشاشته */}
       <View style={styles.tabsWrap}>
-        <TabItem
-          label="السكري"
-          icon={<Ionicons name="water-outline" size={18} color="#6C737F" />}
-          active={false}
-          onPress={() => router.replace('./vitals-glucose')}
-        />
+<TabItem
+  label="السكري"
+  icon={<Ionicons name="water-outline" size={18} color="#6C737F" />}
+  active={false}
+  onPress={() => router.replace({ pathname: './vitals-glucose', params: { subjectId } })}
+/>
+
         <TabItem
           label="الضغط"
           icon={<Ionicons name="fitness-outline" size={18} color="#007AC2" />}
