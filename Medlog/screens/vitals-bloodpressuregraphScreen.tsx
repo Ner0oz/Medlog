@@ -229,29 +229,39 @@ export default function VitalsBloodPressureGraphScreen() {
                         <Text style={styles.legendText}>SYS (انقباضي)</Text>
                     </View>
                     <View style={styles.legendItem}>
-                        <View style={[styles.dot, {backgroundColor: '#3B82F6'}]} />
+                        <View style={[styles.dot, {backgroundColor: '#EF4444'}]} />
                         <Text style={styles.legendText}>DIA (انبساطي)</Text>
                     </View>
                 </View>
 
               {/* Chart */}
               <View style={styles.graphContainer}>
-                <LineChart
-                  data={sysData}
-                  data2={diaData}
-                  color="#007AC2"
-                  color2="#3B82F6"
-                  thickness={3}
-                  dataPointsColor="#007AC2"
-                  dataPointsColor2="#3B82F6"
-                  yAxisTextStyle={{color: 'gray'}}
-                  xAxisLabelTextStyle={{color: 'gray', fontSize: 10}}
-                  noOfSections={5}
-                  width={SCREEN_WIDTH - 60}
-                  spacing={range === 'year' ? 30 : 40}
-                  initialSpacing={20}
-                  isAnimated
-                />
+                {/* Added a wrapper View with overflow: 'hidden' to clip the chart */}
+                <View style={{ overflow: 'hidden', width: SCREEN_WIDTH - 60, borderRadius: 16 }}>
+                    <LineChart
+                        data={sysData}
+                        data2={diaData}
+                        color="#007AC2"
+                        color2="#EF4444"
+                        thickness={3}
+                        dataPointsColor="#007AC2"
+                        dataPointsColor2="#EF4444"
+                        yAxisTextStyle={{color: 'gray'}}
+                        // Apply rotation logic only for 'year' filter
+                        rotateLabel={range === 'year'}
+                        xAxisLabelTextStyle={{
+                            color: 'gray', 
+                            fontSize: 10,
+                            transform: range === 'year' ? [{rotate: '-45deg'}] : undefined 
+                        }}
+                        xAxisLabelsHeight={range === 'year' ? 35 : undefined}
+                        noOfSections={5}
+                        width={SCREEN_WIDTH - 60}
+                        spacing={range === 'year' ? 30 : 40}
+                        initialSpacing={20}
+                        isAnimated
+                    />
+                </View>
               </View>
             </>
           )}

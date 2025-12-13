@@ -219,24 +219,34 @@ export default function VitalsGlucoseGraphScreen() {
               </View>
 
               <View style={styles.graphContainer}>
-                <LineChart
-                  data={chartData}
-                  color="#D97706"
-                  thickness={3}
-                  dataPointsColor="#D97706"
-                  startFillColor="rgba(217, 119, 6, 0.3)"
-                  endFillColor="rgba(217, 119, 6, 0.01)"
-                  startOpacity={0.9}
-                  endOpacity={0.2}
-                  areaChart
-                  yAxisTextStyle={{color: 'gray'}}
-                  xAxisLabelTextStyle={{color: 'gray', fontSize: 10}}
-                  noOfSections={4}
-                  width={SCREEN_WIDTH - 60}
-                  spacing={range === 'month' ? 20 : (range === 'year' ? 30 : 45)}
-                  initialSpacing={10}
-                  isAnimated
-                />
+                {/* Added wrapper with overflow hidden to clip chart lines */}
+                <View style={{ overflow: 'hidden', width: SCREEN_WIDTH - 60, borderRadius: 16 }}>
+                    <LineChart
+                    data={chartData}
+                    color="#D97706"
+                    thickness={3}
+                    dataPointsColor="#D97706"
+                    startFillColor="rgba(217, 119, 6, 0.3)"
+                    endFillColor="rgba(217, 119, 6, 0.01)"
+                    startOpacity={0.9}
+                    endOpacity={0.2}
+                    areaChart
+                    yAxisTextStyle={{color: 'gray'}}
+                    // Apply rotation logic only for 'year' filter
+                    rotateLabel={range === 'year'}
+                    xAxisLabelTextStyle={{
+                        color: 'gray', 
+                        fontSize: 10,
+                        transform: range === 'year' ? [{rotate: '-45deg'}] : undefined 
+                    }}
+                    xAxisLabelsHeight={range === 'year' ? 35 : undefined}
+                    noOfSections={4}
+                    width={SCREEN_WIDTH - 60}
+                    spacing={range === 'month' ? 20 : (range === 'year' ? 30 : 45)}
+                    initialSpacing={10}
+                    isAnimated
+                    />
+                </View>
               </View>
             </>
           )}
