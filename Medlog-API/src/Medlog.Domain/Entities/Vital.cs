@@ -1,3 +1,4 @@
+
 using System;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
@@ -5,10 +6,6 @@ using Medlog.Domain.Enums;
 
 namespace Medlog.Domain.Entities;
 
-/// <summary>
-/// Represents a single vital sign reading, stored in the "vitals" table.
-/// This structure is flexible to store different types of vitals.
-/// </summary>
 [Table("vitals")]
 public class Vital
 {
@@ -17,40 +14,30 @@ public class Vital
     public Guid Id { get; set; }
 
     [Column("subject_id")]
-    public Guid SubjectId { get; set; } // Foreign key to the User
+    public Guid SubjectId { get; set; }
 
     [Column("type")]
-    public VitalType Type { get; set; } // The "discriminator" (BloodPressure, BloodSugar)
+    public VitalType Type { get; set; }
 
-    /// <summary>
-    /// Primary value.
-    /// For BloodPressure: SYS (الانقباضي)
-    /// For BloodSugar: mg/dL (سكر الدم)
-    /// </summary>
+    // --- NEW FIELD ---
+    [Column("subtype")]
+    public string? Subtype { get; set; }
+
     [Column("value1")]
     public decimal? Value1 { get; set; }
 
-    /// <summary>
-    /// Secondary value.
-    /// For BloodPressure: DIA (الانبساطي)
-    /// </summary>
     [Column("value2")]
     public decimal? Value2 { get; set; }
 
-    /// <summary>
-    /// Tertiary value.
-    /// For BloodPressure: Pulse (النبض)
-    /// </summary>
     [Column("value3")]
     public decimal? Value3 { get; set; }
 
     [Column("unit")]
-    public string? Unit { get; set; } // e.g., "mmHg" or "mg/dL"
+    public string? Unit { get; set; }
 
     [Column("recorded_at")]
-    public DateTime RecordedAt { get; set; } // When the user took the reading
+    public DateTime RecordedAt { get; set; }
 
     [Column("created_at")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
-
