@@ -11,13 +11,15 @@ import {
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import TopBar from "../components/TopBar";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { getSelfSubjectIdCached } from "../services/selfSubjectIdCache";
 import { getCachedMetrics, hydrateMetrics } from "../services/metricsCache";
 
 
 export default function Medicalrecord() {
+const { subjectId: subjectIdParam } = useLocalSearchParams<{ subjectId?: string }>();
+const subjectIdFromRoute = Array.isArray(subjectIdParam) ? subjectIdParam[0] : subjectIdParam;
 
 const [heightText, setHeightText] = useState('--');
 const [weightText, setWeightText] = useState('--');
@@ -25,14 +27,15 @@ const [bloodText, setBloodText]   = useState('--');
 
 useEffect(() => {
   (async () => {
-    const sid = await getSelfSubjectIdCached();
+    const sid = subjectIdFromRoute || (await getSelfSubjectIdCached());
     if (!sid) return;
     const m = (await getCachedMetrics(sid)) ?? (await hydrateMetrics(sid));
     if (m?.heightCm != null) setHeightText(`${m.heightCm} سم`);
     if (m?.weightKg != null) setWeightText(`${m.weightKg} كجم`);
     if (m?.bloodType) setBloodText(m.bloodType);
   })();
-}, []);
+}, [subjectIdFromRoute]);
+
 
 
   return (
@@ -83,23 +86,26 @@ useEffect(() => {
 
           {/* الأزرار الكبيرة */}
           <View style={styles.buttonsContainer}>
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => router.push("./vitals")}
-              style={styles.bigButton}
-            >
-              <MaterialCommunityIcons name="heart-pulse" size={42} color="#007AFF" />
-              <Text style={styles.bigButtonText}>المؤشرات الحيوية</Text>
-            </TouchableOpacity>
+{/* المؤشرات الحيوية */}
+<TouchableOpacity
+  activeOpacity={0.85}
+  onPress={() => router.push({ pathname: "./vitals", params: { subjectId: subjectIdFromRoute } })}
+  style={styles.bigButton}
+>
+  <MaterialCommunityIcons name="heart-pulse" size={42} color="#007AFF" />
+  <Text style={styles.bigButtonText}>المؤشرات الحيوية</Text>
+</TouchableOpacity>
 
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => router.push("./meds")}
-              style={styles.bigButton}
-            >
-              <MaterialCommunityIcons name="pill" size={42} color="#007AFF" />
-              <Text style={styles.bigButtonText}>الأدوية</Text>
-            </TouchableOpacity>
+{/* الأدوية */}
+<TouchableOpacity
+  activeOpacity={0.85}
+  onPress={() => router.push({ pathname: "./meds", params: { subjectId: subjectIdFromRoute } })}
+  style={styles.bigButton}
+>
+  <MaterialCommunityIcons name="pill" size={42} color="#007AFF" />
+  <Text style={styles.bigButtonText}>الأدوية</Text>
+</TouchableOpacity>
+
           </View>
         </ScrollView>
       </SafeAreaView>

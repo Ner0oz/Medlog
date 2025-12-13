@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import TopBar from "../components/TopBar";
-import { useRouter, useFocusEffect } from "expo-router";
+import { useRouter, useFocusEffect, useLocalSearchParams } from "expo-router";
 // Import services
 import { getSelfSubjectIdCached } from "../services/selfSubjectIdCache";
 import { hydrateMetrics } from "../services/metricsCache";
@@ -19,6 +19,8 @@ import { VitalsService } from "../services/vitals"; // Import Vitals Service
 
 export default function VitalsScreen() {
   const router = useRouter();
+  const { subjectId: subjectIdParam } = useLocalSearchParams<{ subjectId?: string }>();
+  const subjectIdFromRoute = Array.isArray(subjectIdParam) ? subjectIdParam[0] : subjectIdParam;
 
   // State for Conditions
   const [hasDiabetes, setHasDiabetes] = useState<boolean | null>(null);
@@ -36,48 +38,41 @@ export default function VitalsScreen() {
     }, [])
   );
 
-  async function loadAllData() {
-    try {
-      const sid = await getSelfSubjectIdCached();
-      if (sid) {
-        // 1. Load Metrics (Conditions)
-        const metrics = await hydrateMetrics(sid);
-        if (metrics) {
-          setHasDiabetes(metrics.hasDiabetes ?? false);
-          setHasHighBp(metrics.hasHighBp ?? false);
-          setLoaded(true);
-        }
+async function loadAllData() {
+  try {
+    const sid = subjectIdFromRoute || (await getSelfSubjectIdCached());
+    if (!sid) return;
 
-        // 2. Load Vitals History
-        const allVitals: any[] = await VitalsService.getMyVitals();
-        
-        // Find latest Glucose
-        const glucoseLogs = allVitals
-          .filter((v) => v.type === 'BloodSugar')
-          .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime());
-        
-        if (glucoseLogs.length > 0) {
-          setLatestGlucose(glucoseLogs[glucoseLogs.length - 1].value1);
-        } else {
-          setLatestGlucose(null);
-        }
+    // 1) metrics/conditions for THIS subject
+    const metrics = await hydrateMetrics(sid);
+    setHasDiabetes(metrics?.hasDiabetes ?? false);
+    setHasHighBp(metrics?.hasHighBp ?? false);
+    setLoaded(true);
 
-        // Find latest BP
-        const bpLogs = allVitals
-          .filter((v) => v.type === 'BloodPressure')
-          .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime());
+    // 2) vitals for THIS subject
+    const allVitals: any[] = await VitalsService.getVitalsBySubject(sid);
 
-        if (bpLogs.length > 0) {
-          const last = bpLogs[bpLogs.length - 1];
-          setLatestBp(`${Math.round(last.value1)} / ${Math.round(last.value2)}`);
-        } else {
-          setLatestBp(null);
-        }
-      }
-    } catch (e) {
-      console.log("Error loading vitals data", e);
+    // latest glucose
+    const glucoseLogs = allVitals
+      .filter(v => v.type === 'BloodSugar')
+      .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime());
+    setLatestGlucose(glucoseLogs.length ? glucoseLogs[glucoseLogs.length - 1].value1 : null);
+
+    // latest blood pressure
+    const bpLogs = allVitals
+      .filter(v => v.type === 'BloodPressure')
+      .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime());
+    if (bpLogs.length) {
+      const last = bpLogs[bpLogs.length - 1];
+      setLatestBp(`${Math.round(last.value1)} / ${Math.round(last.value2)}`);
+    } else {
+      setLatestBp(null);
     }
+  } catch (e) {
+    console.log("Error loading vitals data", e);
   }
+}
+
 
   // --- UPDATED LOGIC (Matches your other screens) ---
   const getStatus = (type: "glucose" | "bp", value: any) => {
