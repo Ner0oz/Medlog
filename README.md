@@ -1,0 +1,109 @@
+# Medlog - Senior Project
+
+Medical interaction and vitals tracking application.
+
+## 🚀 Quick Start Guide (How to Run)
+
+To run the project, you need two terminals open (one for the Backend, one for the Frontend).
+
+### 1️⃣ Start the Backend (.NET)
+
+1.  Open a terminal in VS Code.
+    
+2.  Navigate to the API project folder:
+    
+    ```
+    cd Medlog-API/src/Medlog.Api
+    
+    ```
+    
+3.  Run the server:
+    
+    ```
+    dotnet run
+    
+    ```
+    
+    _Wait until you see: `Now listening on: http://0.0.0.0:5033`_
+    
+
+### 2️⃣ Start the Frontend (Mobile App)
+
+1.  Open a **new** terminal (or split the current one).
+    
+2.  Navigate to the mobile app folder:
+    
+    ```
+    cd Medlog
+    
+    ```
+    
+3.  Start the Expo server (clearing cache):
+    
+    ```
+    npx expo start -c
+    
+    ```
+    
+4.  Scan the QR code with the **Expo Go** app on your phone.
+    
+
+## ⚙️ Configuration (Important!)
+
+If the mobile app cannot connect to the backend (Network Error):
+
+1.  **Find your Computer IP:**
+    
+    -   Windows: Run `ipconfig` in a terminal.
+        
+    -   Mac: Run `ifconfig`.
+        
+    -   Look for your IPv4 address (e.g., `192.168.1.15`).
+        
+2.  **Update the IP in the code:**
+    
+    -   Open `Medlog/services/api.js`.
+        
+    -   Update `DEFAULT_DEV` with your IP:
+        
+        ```
+        const DEFAULT_DEV = "[http://192.168.1.15:5033](http://192.168.1.15:5033)"; // <-- Put your IP here
+        
+        ```
+        
+
+## 🛠 First Time Setup
+
+If you just cloned this repository for the first time, run these commands once before starting:
+
+**Backend Setup:**
+
+```
+cd Medlog-API
+dotnet restore
+
+```
+
+_Note: Ensure you have the `appsettings.Local.json` file with the Supabase credentials._
+
+**Frontend Setup:**
+
+```
+cd Medlog
+npm install
+
+```
+
+## 📁 Project Structure
+
+-   **Medlog-API/**: The Backend code (.NET 9)
+    
+    -   `src/Medlog.Api`: Controllers and endpoints.
+        
+    -   `src/Medlog.Infrastructure`: Database and Services logic.
+        
+-   **Medlog/**: The Frontend code (React Native / Expo)
+    
+    -   `screens/`: The UI screens.
+        
+    -   `services/`: API calls and logic.
