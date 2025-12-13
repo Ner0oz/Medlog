@@ -24,7 +24,7 @@ To run the project, you need two terminals open (one for the Backend, one for th
     
     ```
     
-    _Wait until you see: `Now listening on: http://0.0.0.0:5033`_
+    _Wait until you see: `▶ 9. Run`_
     
 
 ### 2️⃣ Start the Frontend (Mobile App)
@@ -45,7 +45,9 @@ To run the project, you need two terminals open (one for the Backend, one for th
     
     ```
     
-4.  Scan the QR code with the **Expo Go** app on your phone.
+4.  Scan the QR code with your **Camera** app on your phone.
+    
+    -   Note: You need to have `Expo Go` app on your phone in order to open our app.
     
 
 ## ⚙️ Configuration (Important!)
