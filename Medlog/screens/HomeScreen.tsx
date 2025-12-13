@@ -34,7 +34,7 @@ import {
   CANON_TO_REL,
   type DependentRow,
 } from "../services/dependents";
-import { cacheMany } from "../services/avatarCache";
+import { cacheMany, cacheAvatarFromApi } from "../services/avatarCache";
 import { getDependentsCached } from "../services/dependentsCache";
 
 /* ====== Reminders API ====== */
@@ -44,6 +44,7 @@ import {
 } from "../services/subjects";
 import { getSelfSubjectIdCached } from "../services/selfSubjectIdCache";
 import { updateDoseStatus } from "../services/schedules";
+import { getSelectedSubjectId } from "../services/subjectSelection"
 
 /* 🖼️ Assets */
 const AVATAR = require("../assets/images/avatar.png");
@@ -324,6 +325,31 @@ export default function HomeScreen() {
     await loadReminders(chip.subjectId);
   }, [loadReminders]);
 
+
+  const [headerAvatarUri, setHeaderAvatarUri] = useState<string | null>(null);
+
+// whenever selection or self avatar changes, compute the correct header avatar
+useEffect(() => {
+  let cancelled = false;
+  (async () => {
+    const saved = await getSelectedSubjectId();        // user’s last pick (me or dependent)
+    const me = await getSelfSubjectIdCached();
+
+    // if nothing saved, fall back to self
+    const activeId = saved ?? me ?? null;
+
+    if (!activeId || (me && activeId === me)) {
+      // I'm selected → use my cached self avatar from AvatarBootGate
+      if (!cancelled) setHeaderAvatarUri(selfLocalUri ?? null);
+    } else {
+      // dependent selected → fetch/cache dependent avatar (single call then cached)
+      const uri = await cacheAvatarFromApi(activeId).catch(() => null);
+      if (!cancelled) setHeaderAvatarUri(uri);
+    }
+  })();
+  return () => { cancelled = true; };
+}, [selfLocalUri]);
+
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
@@ -333,9 +359,9 @@ export default function HomeScreen() {
         <ImageBackground source={HEADER} style={styles.headerBg} imageStyle={styles.headerBgImage}>
           <View style={styles.headerOverlay} />
           <View style={[styles.headerContent, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
-            <Image
-  key={selfLocalUri ?? 'placeholder'}
-  source={selfLocalUri ? { uri: selfLocalUri } : AVATAR}
+ <Image
+   key={(headerAvatarUri ?? 'placeholder') + ''}
+   source={headerAvatarUri ? { uri: headerAvatarUri } : AVATAR}
               style={styles.profileImage}
               onError={() => {}}
             />

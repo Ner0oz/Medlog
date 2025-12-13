@@ -14,14 +14,14 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import { useUser } from '../contexts/UserContext';
 import { createLinkCode } from '../services/dependents';
 import { createAvatarUploadUrl, uploadAvatarFile, setAvatarPath, clearAvatarPath } from '../services/avatars';
-import { removeLocalAvatar } from '../services/avatarCache';
+import { removeLocalAvatar, cacheAvatarFromApi } from '../services/avatarCache';
 import { useAvatarCache } from '../init/AvatarBootGate'; 
 import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
 import { logout } from '../services/auth';
 import { clearAllAppData } from '../services/appCache';
 import { getDependentsCached } from '../services/dependentsCache';
 import { getCachedMetrics, hydrateMetrics } from '../services/metricsCache';
-
+import { getSelectedSubjectId } from '../services/subjectSelection';
 
 const AVATAR = require("../assets/images/avatar.png");
 
@@ -326,6 +326,25 @@ useEffect(() => {
   );
 }
 
+const [activeAvatarUri, setActiveAvatarUri] = useState<string | null>(null);
+
+useEffect(() => {
+  let cancelled = false;
+  (async () => {
+    const saved = await getSelectedSubjectId();
+    const me = await getSelfSubjectIdCached();
+    const activeId = saved ?? me ?? null;
+
+    if (!activeId || (me && activeId === me)) {
+      if (!cancelled) setActiveAvatarUri(selfLocalUri ?? null);
+    } else {
+      const uri = await cacheAvatarFromApi(activeId).catch(() => null);
+      if (!cancelled) setActiveAvatarUri(uri);
+    }
+  })();
+  return () => { cancelled = true; };
+}, [selfLocalUri]);
+
 
   return (
     <View style={styles.screen}>
@@ -340,7 +359,7 @@ useEffect(() => {
           <TouchableOpacity onPress={onPressAvatar} activeOpacity={0.9}>
             <Image
  key={selfLocalUri ?? 'placeholder'}
- source={selfLocalUri ? { uri: selfLocalUri } : AVATAR}
+ source={activeAvatarUri ? { uri: activeAvatarUri } : AVATAR}
   style={styles.avatar}
   onError={(e) => {
     console.log('Avatar <Image> error:', e.nativeEvent?.error);
