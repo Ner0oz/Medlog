@@ -157,7 +157,7 @@ export default function MedicationsScreen() {
                 ) : (
                   completed.map((m) => (
                     <View key={m.scheduleItemId} style={styles.row}>
-                      <Text style={[styles.td, { flex: 1.2 }]} numberOfLines={1}>
+                      <Text style={[styles.td, { flex: 1.3 }]} numberOfLines={10}>
                         {m.name}
                       </Text>
                       <Text style={[styles.td, { flex: 1 }]}>
@@ -180,36 +180,38 @@ export default function MedicationsScreen() {
             {/* الحالية */}
             <Text style={styles.sectionTitle}>العلاجات الحالية:</Text>
 
-            <View style={styles.cardList}>
-              <View style={styles.listHeader}>
-                <Text style={[styles.listHeadText, { flex: 1.3 }]}>إسم الدواء</Text>
-                <Text style={[styles.listHeadText, { flex: 1 }]}>الفترة</Text>
-              </View>
+<View style={styles.table}>
+  {/* رأس الجدول */}
+  <View style={[styles.row, styles.headerRow]}>
+    <Text style={[styles.th, { flex: 1.2 }]}>إسم الدواء</Text>
+    <Text style={[styles.th, { flex: 1 }]}>الفترة</Text>
+  </View>
 
-              <ScrollView
-                style={styles.tableScroll}
-                contentContainerStyle={styles.tableScrollContent}
-                nestedScrollEnabled
-                showsVerticalScrollIndicator
-              >
-                {current.length === 0 ? (
-                  <View style={styles.emptyRow}>
-                    <Text style={styles.emptyText}>لا توجد علاجات حالية</Text>
-                  </View>
-                ) : (
-                  current.map((m) => (
-                    <View key={m.scheduleItemId} style={styles.listRow}>
-                      <Text style={[styles.cellText, { flex: 1.3 }]} numberOfLines={1}>
-                        {m.name}
-                      </Text>
-                      <Text style={[styles.cellText, { flex: 1 }]}>
-                        {buildPeriod(m, lang, false)}
-                      </Text>
-                    </View>
-                  ))
-                )}
-              </ScrollView>
-            </View>
+  {/* جسم الجدول */}
+  <ScrollView
+    style={styles.tableScroll}
+    contentContainerStyle={styles.tableScrollContent}
+    nestedScrollEnabled
+    showsVerticalScrollIndicator
+  >
+    {current.length === 0 ? (
+      <View style={styles.emptyRow}>
+        <Text style={styles.emptyText}>لا توجد علاجات حالية</Text>
+      </View>
+    ) : (
+      current.map((m) => (
+        <View key={m.scheduleItemId} style={styles.row}>
+          <Text style={[styles.td, { flex: 1.3 }]} numberOfLines={1}>
+            {m.name}
+          </Text>
+          <Text style={[styles.td, { flex: 1 }]}>
+            {buildPeriod(m, lang, false)}
+          </Text>
+        </View>
+      ))
+    )}
+  </ScrollView>
+</View>
           </>
         )}
       </View>
