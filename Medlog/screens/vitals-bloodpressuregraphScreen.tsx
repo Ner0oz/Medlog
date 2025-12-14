@@ -22,6 +22,11 @@ export default function VitalsBloodPressureGraphScreen() {
   const [loading, setLoading] = useState(true);
   const [sysData, setSysData] = useState<any[]>([]);
   const [diaData, setDiaData] = useState<any[]>([]);
+  
+  // --- NEW STATE FOR LAST READING ---
+  const [latestSys, setLatestSys] = useState<number | null>(null);
+  const [latestDia, setLatestDia] = useState<number | null>(null);
+
   const [range, setRange] = useState<TimeRange>('week');
   const [currentDate, setCurrentDate] = useState(new Date());
 
@@ -45,7 +50,11 @@ export default function VitalsBloodPressureGraphScreen() {
     setLoading(true);
     try {
       const sid = subjectIdFromRoute || (await getSelfSubjectIdCached());
-      if (!sid) { setSysData([]); setDiaData([]); return; }
+      if (!sid) { 
+          setSysData([]); setDiaData([]); 
+          setLatestSys(null); setLatestDia(null);
+          return; 
+      }
 
       const allVitals: any[] = await VitalsService.getVitalsBySubject(sid);
       
@@ -54,25 +63,19 @@ export default function VitalsBloodPressureGraphScreen() {
       const end = new Date(currentDate);
 
       if (range === 'week') {
-        // Start = Sunday of this week
         start.setDate(currentDate.getDate() - currentDate.getDay());
         start.setHours(0, 0, 0, 0);
-        // End = Saturday of this week
         end.setDate(start.getDate() + 6);
         end.setHours(23, 59, 59, 999);
       } else if (range === 'month') {
-        // Start = 1st of month
         start.setDate(1);
         start.setHours(0, 0, 0, 0);
-        // End = Last day of month
         end.setMonth(start.getMonth() + 1);
         end.setDate(0);
         end.setHours(23, 59, 59, 999);
       } else if (range === 'year') {
-        // Start = Jan 1
         start.setMonth(0, 1);
         start.setHours(0, 0, 0, 0);
-        // End = Dec 31
         end.setFullYear(start.getFullYear() + 1);
         end.setDate(0);
         end.setHours(23, 59, 59, 999);
@@ -86,6 +89,16 @@ export default function VitalsBloodPressureGraphScreen() {
             return d >= start && d <= end;
         })
         .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime());
+
+      // --- NEW: SET LATEST READING ---
+      if (bpLogs.length > 0) {
+        const last = bpLogs[bpLogs.length - 1];
+        setLatestSys(last.value1);
+        setLatestDia(last.value2);
+      } else {
+        setLatestSys(null);
+        setLatestDia(null);
+      }
 
       // 3. Group & Average Data
       const data = groupDataByRange(bpLogs, range, start);
@@ -222,6 +235,14 @@ export default function VitalsBloodPressureGraphScreen() {
              </View>
           ) : (
             <>
+               {/* --- NEW: LAST READING SECTION --- */}
+               <View style={styles.headerBox}>
+                  <Text style={styles.headerTitle}>آخر قراءة</Text>
+                  <Text style={styles.headerValue}>
+                     {latestSys ?? '--'}/{latestDia ?? '--'} <Text style={styles.unit}>mmHg</Text>
+                  </Text>
+               </View>
+
                {/* Legend */}
                <View style={styles.legend}>
                     <View style={styles.legendItem}>
@@ -232,7 +253,7 @@ export default function VitalsBloodPressureGraphScreen() {
                         <View style={[styles.dot, {backgroundColor: '#EF4444'}]} />
                         <Text style={styles.legendText}>DIA (انبساطي)</Text>
                     </View>
-                </View>
+               </View>
 
               {/* Chart */}
               <View style={styles.graphContainer}>
@@ -297,6 +318,12 @@ const styles = StyleSheet.create({
   dateNav: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, backgroundColor: '#fff', borderRadius: 12, padding: 12, elevation: 1 },
   navBtn: { padding: 4 },
   dateText: { fontSize: 16, fontWeight: '700', color: '#111827' },
+
+  // --- NEW HEADER STYLES ---
+  headerBox: { marginBottom: 20, alignItems: 'flex-end' },
+  headerTitle: { fontSize: 14, color: '#6B7280', marginBottom: 4 },
+  headerValue: { fontSize: 32, fontWeight: '700', color: '#111827' },
+  unit: { fontSize: 16, color: '#9CA3AF', fontWeight: '400' },
 
   legend: { flexDirection: 'row-reverse', gap: 16, marginBottom: 10, justifyContent: 'center' },
   legendItem: { flexDirection: 'row-reverse', alignItems: 'center', gap: 4 },

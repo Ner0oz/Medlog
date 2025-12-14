@@ -5,6 +5,7 @@ export type VitalType = 'BloodPressure' | 'BloodSugar';
 
 export interface CreateVitalDto {
   type: VitalType;
+  subtype?: string; // <--- Added your field here
   value1: number;
   value2?: number | null;
   value3?: number | null;
@@ -37,6 +38,7 @@ export const VitalsService = {
     payload: CreateVitalDto & { subjectId: string }
   ) => {
     const { subjectId, ...body } = payload;
+    // The 'body' object will now automatically include 'subtype' if it is present in the payload
     const { data } = await api.post('/vitals', body, { params: { subjectId } });
     return data;
   },

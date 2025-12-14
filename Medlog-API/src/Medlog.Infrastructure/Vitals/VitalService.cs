@@ -22,12 +22,14 @@ public sealed class VitalService
     // ---------- Read ----------
     public async Task<IEnumerable<VitalDto>> GetVitalsAsync(Guid? subjectId, CancellationToken ct)
     {
+        // Friend's Logic: Determines if we are fetching for self or a dependent
         var eff = await ResolveEffectiveSubjectId(subjectId, ct);
+        
         return await _context.Vitals
             .AsNoTracking()
             .Where(v => v.SubjectId == eff)
             .OrderByDescending(v => v.RecordedAt)
-            .Select(v => MapToDto(v))
+            .Select(v => MapToDto(v)) // Uses the updated MapToDto below
             .ToListAsync(ct);
     }
 
@@ -37,6 +39,7 @@ public sealed class VitalService
     // ---------- Create ----------
     public async Task<VitalDto> CreateVitalAsync(CreateVitalDto dto, Guid? subjectId, CancellationToken ct)
     {
+        // Friend's Logic: Resolve correct subject
         var eff = await ResolveEffectiveSubjectId(subjectId, ct);
 
         var vital = new Vital
@@ -44,6 +47,7 @@ public sealed class VitalService
             Id = Guid.NewGuid(),
             SubjectId = eff,
             Type = dto.Type,
+            Subtype = dto.Subtype, // <--- ✅ Added your Subtype field here
             Value1 = dto.Value1,
             Value2 = dto.Value2,
             Value3 = dto.Value3,
@@ -70,8 +74,11 @@ public sealed class VitalService
 
         var userId = _currentUser.UserId;
         if (userId == Guid.Empty) throw new UnauthorizedAccessException();
+        
+        // Friend's Logic: Security check for subject access
         var ok = await _subjects.CanUserAccessSubjectAsync(userId, vital.SubjectId, ct);
         if (!ok) throw new UnauthorizedAccessException("You cannot access this subject.");
+        
         return MapToDto(vital);
     }
 
@@ -82,6 +89,8 @@ public sealed class VitalService
 
         var userId = _currentUser.UserId;
         if (userId == Guid.Empty) throw new UnauthorizedAccessException();
+        
+        // Friend's Logic: Security check for subject access
         var ok = await _subjects.CanUserAccessSubjectAsync(userId, vital.SubjectId, ct);
         if (!ok) throw new UnauthorizedAccessException("You cannot access this subject.");
 
@@ -91,6 +100,7 @@ public sealed class VitalService
     }
 
     // ---------- Resolver ----------
+    // Friend's helper method to handle "My Vitals" vs "Dependent Vitals"
     private async Task<Guid> ResolveEffectiveSubjectId(Guid? requested, CancellationToken ct)
     {
         var userId = _currentUser.UserId;
@@ -107,7 +117,17 @@ public sealed class VitalService
         return requested.Value;
     }
 
+    // ✅ Updated to include Subtype
     private static VitalDto MapToDto(Vital v) => new(
-        v.Id, v.SubjectId, v.Type, v.Value1, v.Value2, v.Value3, v.Unit, v.RecordedAt, v.CreatedAt
+        v.Id, 
+        v.SubjectId, 
+        v.Type, 
+        v.Subtype, // <--- Mapped here
+        v.Value1, 
+        v.Value2, 
+        v.Value3, 
+        v.Unit, 
+        v.RecordedAt, 
+        v.CreatedAt
     );
 }

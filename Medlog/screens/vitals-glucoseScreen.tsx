@@ -1,3 +1,4 @@
+// screens/vitals-glucoseScreen.tsx
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   Animated, Dimensions, Easing, StyleSheet, Text, TextInput,
@@ -10,27 +11,37 @@ import { VitalsService } from '../services/vitals';
 import { MetricsService } from '../services/metrics';
 import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
 
+type GlucoseContext = 'fasting' | 'after_eating' | 'random';
+
 export default function VitalsGlucose() {
   const router = useRouter();
+  
+  // ✅ Friend's Logic: Handle Subject ID for Dependents
   const { subjectId: subjectIdParam } = useLocalSearchParams<{ subjectId?: string }>();
   const subjectIdFromRoute = Array.isArray(subjectIdParam) ? subjectIdParam[0] : subjectIdParam;
   const [subjectId, setSubjectId] = useState<string | null>(null);
 
   const [mode, setMode] = useState<'manual' | 'auto'>('auto');
   const [measuring, setMeasuring] = useState(false);
-  const [gVal, setGVal] = useState<number | null>(110);
+  
+  // ✅ FIX: Initialize as null so it shows (--)
+  const [gVal, setGVal] = useState<number | null>(null);
+
   const [mGlu, setMGlu] = useState('');
   const [loading, setLoading] = useState(false);
   
-  // Condition state
+  // ✅ Your Logic: Context State
+  const [context, setContext] = useState<GlucoseContext>('random');
   const [hasDiabetes, setHasDiabetes] = useState(false);
 
-  // --- FIX: Use useFocusEffect instead of useEffect ---
+  // ✅ Merged: Load condition based on the correct Subject ID
   useFocusEffect(
     useCallback(() => {
       async function loadCondition() {
+        // Prefer route param (dependent), fallback to cache (self)
         const sid = subjectIdFromRoute || (await getSelfSubjectIdCached());
         if (!sid) return;
+        
         setSubjectId(sid);
         const m = await MetricsService.getSubjectMetrics(sid);
         if (m) setHasDiabetes(!!m.hasDiabetes);
@@ -39,7 +50,7 @@ export default function VitalsGlucose() {
     }, [subjectIdFromRoute])
   );
 
-  // أنيميشن
+  // Animation (Friend's & Your logic were identical here)
   const scaleAnim = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     if (measuring) {
@@ -58,9 +69,11 @@ export default function VitalsGlucose() {
     }
     setLoading(true);
     try {
+      // ✅ Merged: Use Friend's 'createVitalForSubject' but add Your 'subtype'
       await VitalsService.createVitalForSubject({
         subjectId,
         type: 'BloodSugar',
+        subtype: context, // <--- Your field
         value1: glucose,
         value2: null,
         value3: null,
@@ -76,29 +89,46 @@ export default function VitalsGlucose() {
     }
   };
 
-
   const startMeasurement = () => {
     if (mode !== 'auto') return;
     setMeasuring(true); setGVal(null);
     setTimeout(() => { 
-        const val = 110; setGVal(val); setMeasuring(false); saveToDatabase(val);
+        // ✅ FIX: Generate a random reasonable value between 80 and 160
+        const val = Math.floor(Math.random() * (160 - 80 + 1)) + 80;
+        setGVal(val); 
+        setMeasuring(false); 
+        saveToDatabase(val);
     }, 3000);
   };
 
-  // --- LOGIC CHANGE ---
+  // ✅ Your Logic: Detailed Status Check (MOH Guidelines)
   const getStatus = (val: number | null) => {
     if (val == null) return { label: '...', color: '#9CA3AF' };
 
     if (hasDiabetes) {
-       // Logic for Diabetic (Higher tolerance)
-       if (val < 70) return { label: 'منخفض', color: '#3B82F6' };
-       if (val > 200) return { label: 'مرتفع', color: '#DC2626' };
-       return { label: 'طبيعي (لمريض سكري)', color: '#16A34A' };
+       // Diabetic Targets
+       if (context === 'fasting') {
+           if (val < 70) return { label: 'منخفض', color: '#3B82F6' };
+           if (val > 130) return { label: 'مرتفع', color: '#DC2626' };
+           return { label: 'طبيعي', color: '#16A34A' };
+       } else {
+           if (val < 70) return { label: 'منخفض', color: '#3B82F6' };
+           if (val > 180) return { label: 'مرتفع', color: '#DC2626' };
+           return { label: 'طبيعي', color: '#16A34A' };
+       }
     } else {
-       // Logic for Healthy
-       if (val < 70) return { label: 'منخفض', color: '#3B82F6' };
-       if (val > 140) return { label: 'مرتفع (احتمال سكري)', color: '#F59E0B' };
-       return { label: 'طبيعي', color: '#16A34A' };
+       // Non-Diabetic Targets
+       if (context === 'fasting') {
+           if (val < 70) return { label: 'منخفض', color: '#3B82F6' };
+           if (val >= 126) return { label: 'مرتفع (سكري)', color: '#DC2626' };
+           if (val >= 100) return { label: 'مرحلة ما قبل السكري', color: '#F59E0B' };
+           return { label: 'طبيعي', color: '#16A34A' };
+       } else {
+           if (val < 70) return { label: 'منخفض', color: '#3B82F6' };
+           if (val >= 200) return { label: 'مرتفع (سكري)', color: '#DC2626' };
+           if (val >= 140) return { label: 'مرحلة ما قبل السكري', color: '#F59E0B' };
+           return { label: 'طبيعي', color: '#16A34A' };
+       }
     }
   };
 
@@ -108,7 +138,7 @@ export default function VitalsGlucose() {
     <View style={styles.screen}>
       <TopBar title="إدارة المؤشرات الحيوية" onBack={() => router.back()} />
 
-      {/* Tabs: هذه الشاشة = سكري (نشط) — والضغط ينقل لشاشته */}
+      {/* ✅ Friend's Logic: Tabs preserve subjectId */}
       <View style={styles.tabsWrap}>
         <TabItem
           label="السكري"
@@ -116,18 +146,18 @@ export default function VitalsGlucose() {
           active={true}
           onPress={() => {}}
         />
-<TabItem
-  label="الضغط"
-  icon={<Ionicons name="fitness-outline" size={18} color="#6C737F" />}
-  active={false}
-  onPress={() => router.replace({ pathname: './vitals-bloodpressure', params: { subjectId } })}
-/>
-
+        <TabItem
+          label="الضغط"
+          icon={<Ionicons name="fitness-outline" size={18} color="#6C737F" />}
+          active={false}
+          onPress={() => router.replace({ pathname: './vitals-bloodpressure', params: { subjectId } })}
+        />
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={styles.content}>
-          {/* الدائرة */}
+          
+          {/* Gauge */}
           <Animated.View style={[styles.gauge, { borderColor: status.color, transform: [{ scale: scaleAnim }] }]}>
             {measuring ? (
               <Text style={styles.measuringText}>جاري القياس...</Text>
@@ -140,25 +170,36 @@ export default function VitalsGlucose() {
             )}
           </Animated.View>
 
-          {/* مبدّل */}
+          {/* Mode Switch */}
           <View style={styles.modeSwitch}>
             <Pill active={mode === 'auto'} label="تلقائي" onPress={() => setMode('auto')} />
             <Pill active={mode === 'manual'} label="يدوي" onPress={() => setMode('manual')} />
           </View>
 
-          {/* كرت واحد */}
+          {/* ✅ Your Logic: Context Selector */}
+          <View style={styles.contextContainer}>
+            <Text style={styles.contextLabel}>توقيت القياس:</Text>
+            <View style={styles.contextRow}>
+                <ContextPill label="عشوائي" active={context === 'random'} onPress={() => setContext('random')} />
+                <ContextPill label="بعد الأكل بساعتين" active={context === 'after_eating'} onPress={() => setContext('after_eating')} />
+                <ContextPill label="صائم" active={context === 'fasting'} onPress={() => setContext('fasting')} />
+            </View>
+          </View>
+
+          {/* Card */}
           <View style={styles.cardsRow}>
             <MiniCard label="الجلوكوز" value={gVal != null ? `${gVal} mg/dl` : '--'} />
             <View style={{ flex: 1, marginHorizontal: 4 }} />
             <View style={{ flex: 1, marginHorizontal: 4 }} />
           </View>
 
-          {/* يدوي */}
+          {/* Manual Input */}
           {mode === 'manual' && (
             <View style={styles.manualBox}>
               <TextInput
                 style={styles.input}
                 placeholder="سكر الدم الحالي (mg/dl)"
+                placeholderTextColor="#9CA3AF"
                 keyboardType="numeric"
                 value={mGlu}
                 onChangeText={setMGlu}
@@ -169,7 +210,7 @@ export default function VitalsGlucose() {
                 disabled={loading}
                 onPress={()=>{
                   const v = Number(mGlu); 
-                  if (!isNaN(v)) { setGVal(v); saveToDatabase(v); }
+                  if (!isNaN(v) && v > 0) { setGVal(v); saveToDatabase(v); }
                   else { Alert.alert("تنبيه", "الرجاء إدخال رقم صحيح"); }
                 }}
               >
@@ -178,9 +219,13 @@ export default function VitalsGlucose() {
             </View>
           )}
 
-          {/* تلقائي */}
+          {/* Auto Input */}
           {mode === 'auto' && (
-            <TouchableOpacity style={[styles.primaryBtn, { width: '90%', marginTop: scale(16) }, measuring && { opacity: 0.7 }]} onPress={startMeasurement} disabled={measuring}>
+            <TouchableOpacity 
+                style={[styles.primaryBtn, { width: '90%', marginTop: scale(16) }, measuring && { opacity: 0.7 }]} 
+                onPress={startMeasurement} 
+                disabled={measuring}
+            >
               <Text style={styles.primaryBtnText}>{measuring ? 'جاري القياس' : 'إعادة القياس'}</Text>
             </TouchableOpacity>
           )}
@@ -192,7 +237,19 @@ export default function VitalsGlucose() {
   );
 }
 
-/* ========== TabItem / عناصر مساعدة ========== */
+/* ========== Helper Components ========== */
+function ContextPill({ label, active, onPress }: { label: string, active: boolean, onPress: () => void }) {
+    return (
+        <TouchableOpacity 
+            style={[styles.contextPill, active && styles.contextPillActive]} 
+            onPress={onPress}
+            activeOpacity={0.8}
+        >
+            <Text style={[styles.contextText, active && styles.contextTextActive]}>{label}</Text>
+        </TouchableOpacity>
+    )
+}
+
 function TabItem({ label, icon, active, onPress }: { label: string; icon: React.ReactNode; active: boolean; onPress: () => void; }) {
   return (
     <TouchableOpacity style={styles.tabItem} onPress={onPress} activeOpacity={0.85}>
@@ -244,6 +301,15 @@ const styles = StyleSheet.create({
   modePillActive: { backgroundColor: '#007AC2' },
   modeText: { color: '#007AC2', fontWeight: '700' },
   modeTextActive: { color: '#fff', fontWeight: '700' },
+
+  // Context Styles
+  contextContainer: { width: '90%', marginTop: 16, alignItems: 'flex-end' },
+  contextLabel: { fontSize: 14, color: '#374151', marginBottom: 8, fontWeight: '600' },
+  contextRow: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-start' },
+  contextPill: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 20, borderWidth: 1, borderColor: '#D1D5DB', backgroundColor: '#fff' },
+  contextPillActive: { backgroundColor: '#007AC2', borderColor: '#007AC2' },
+  contextText: { fontSize: 12, color: '#374151' },
+  contextTextActive: { color: '#fff', fontWeight: '600' },
 
   cardsRow: { flexDirection: 'column', marginTop: scale(12), justifyContent: 'space-between', width: '90%' },
   card: { flex: 1, marginHorizontal: 4, backgroundColor: '#fff', borderRadius: 12, paddingVertical: 14, alignItems: 'center', elevation: 2 },

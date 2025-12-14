@@ -2,7 +2,6 @@ using Medlog.Domain.Enums;
 using Medlog.Infrastructure.Vitals;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.ComponentModel.DataAnnotations;
 using Medlog.Application.Vitals.DTOs;
 
 namespace Medlog.Api.Controllers;
@@ -20,14 +19,13 @@ public sealed class VitalsController : ControllerBase
         _vitalService = vitalService;
     }
 
-    // ✅ Make GET subject-aware via optional query param
+    // ✅ Friend's Work: Subject-aware GET
     [HttpGet]
     [ProducesResponseType(typeof(IEnumerable<VitalDto>), 200)]
     [ProducesResponseType(401)]
     [ProducesResponseType(403)]
     public async Task<IActionResult> GetVitals([FromQuery] Guid? subjectId, CancellationToken ct)
     {
-        // VitalService will enforce that the user can access this subject (self or managed dependent).
         var vitals = await _vitalService.GetVitalsAsync(subjectId, ct);
         return Ok(vitals);
     }
@@ -42,7 +40,8 @@ public sealed class VitalsController : ControllerBase
         return vital == null ? NotFound() : Ok(vital);
     }
 
-    // ✅ Accept optional subjectId in query for POST too
+    // ✅ Friend's Work: Subject-aware POST
+    // + Your Work: Accepts CreateVitalDto which contains 'Subtype'
     [HttpPost]
     [ProducesResponseType(typeof(VitalDto), 201)]
     [ProducesResponseType(400)]

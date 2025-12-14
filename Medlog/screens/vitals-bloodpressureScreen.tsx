@@ -1,3 +1,4 @@
+// screens/vitals-bloodpressureScreen.tsx
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated, Dimensions, Easing, StyleSheet, Text, TextInput,
@@ -14,9 +15,12 @@ export default function VitalsBloodPressure() {
   // ضغط فقط
   const [mode, setMode] = useState<'manual' | 'auto'>('auto');
   const [measuring, setMeasuring] = useState(false);
-  const [sys, setSys] = useState<number | null>(118);
-  const [dia, setDia] = useState<number | null>(76);
-  const [pulse, setPulse] = useState<number | null>(72);
+
+  // ✅ CHANGED: Initialize with null so it shows (--/--)
+  const [sys, setSys] = useState<number | null>(null);
+  const [dia, setDia] = useState<number | null>(null);
+  const [pulse, setPulse] = useState<number | null>(null);
+
   const [mSys, setMSys] = useState(''), [mDia, setMDia] = useState(''), [mPulse, setMPulse] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -49,11 +53,18 @@ export default function VitalsBloodPressure() {
     }
   };
 
-  const startMeasurement = () => {
+const startMeasurement = () => {
     if (mode !== 'auto') return;
     setMeasuring(true); setSys(null); setDia(null); setPulse(null);
     setTimeout(() => { 
-        const s = 118, d = 76, p = 72;
+        // ✅ FIX: Generate random reasonable values
+        // Systolic: 110 - 150
+        const s = Math.floor(Math.random() * (150 - 110 + 1)) + 110;
+        // Diastolic: 70 - 95
+        const d = Math.floor(Math.random() * (95 - 70 + 1)) + 70;
+        // Pulse: 65 - 90
+        const p = Math.floor(Math.random() * (90 - 65 + 1)) + 65;
+
         setSys(s); setDia(d); setPulse(p); 
         setMeasuring(false); 
         saveToDatabase(s, d, p);
@@ -141,9 +152,9 @@ export default function VitalsBloodPressure() {
 
           {mode === 'manual' && (
             <View style={styles.manualBox}>
-              <TextInput style={styles.input} placeholder="SYS (mmHg)| الانقباضي" keyboardType="numeric" value={mSys} onChangeText={setMSys} textAlign="right" placeholderTextColor="#007AC2" />
-              <TextInput style={styles.input} placeholder="DIA (mmHg)| الانبساطي" keyboardType="numeric" value={mDia} onChangeText={setMDia} textAlign="right" placeholderTextColor="#007AC2"/>
-              <TextInput style={styles.input} placeholder="Pulse (bpm)| نبضات القلب" keyboardType="numeric" value={mPulse} onChangeText={setMPulse} textAlign="right" placeholderTextColor="#007AC2" />
+              <TextInput style={styles.input} placeholder="SYS (mmHg)| الانقباضي" keyboardType="numeric" value={mSys} onChangeText={setMSys} textAlign="right" placeholderTextColor="#9CA3AF" />
+              <TextInput style={styles.input} placeholder="DIA (mmHg)| الانبساطي" keyboardType="numeric" value={mDia} onChangeText={setMDia} textAlign="right" placeholderTextColor="#9CA3AF"/>
+              <TextInput style={styles.input} placeholder="Pulse (bpm)| نبضات القلب" keyboardType="numeric" value={mPulse} onChangeText={setMPulse} textAlign="right" placeholderTextColor="#9CA3AF" />
               <TouchableOpacity 
                 style={[styles.primaryBtn, styles.primaryBtnInBox, { marginTop: scale(8) }, loading && { opacity: 0.7 }]} 
                 disabled={loading}
