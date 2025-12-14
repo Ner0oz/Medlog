@@ -1,20 +1,21 @@
+// src/Medlog.Api/Program.cs
 using System.Text;
 using System.Text.Json.Serialization;
 using FluentValidation;
-using FluentValidation.AspNetCore; // ✅ correct casing
+using FluentValidation.AspNetCore;
 using MediatR;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
-
+using Microsoft.AspNetCore.HttpOverrides;
 using Medlog.Infrastructure;
 using Medlog.Infrastructure.Schedules;
 using Medlog.Domain.Abstractions.Security;
 using Medlog.Infrastructure.Security;
-using Medlog.Application.Auth.Commands;         // MediatR scan anchor
-using Medlog.Application.Auth.DTOs;            // Validators scan anchor
-using Medlog.Application.Interactions.Queries; // If used elsewhere
+using Medlog.Application.Auth.Commands;
+using Medlog.Application.Auth.DTOs;
+using Medlog.Application.Interactions.Queries;
 
 Console.WriteLine("▶ 0. Creating builder");
 var builder = WebApplication.CreateBuilder(args);
@@ -24,7 +25,9 @@ builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 builder.Logging.SetMinimumLevel(LogLevel.Information);
 
-// Optional local overrides
+// (اختياري للتشخيص) فعّل الـEF SQL لفترة
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Information);
+
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
 
 // ── MVC / JSON ────────────────────────────────────────────────────────────────
@@ -39,6 +42,16 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 {
     o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
 });
+
+
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+  o.ForwardedHeaders = ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedFor;
+  // If you want to be strict, set KnownProxies/KnownNetworks to ngrok’s upstream,
+  // but usually not required for dev.
+});
+
+
 
 // ── Swagger ───────────────────────────────────────────────────────────────────
 Console.WriteLine("▶ 2. Add Swagger");
@@ -77,23 +90,17 @@ builder.Services.AddMediatR(cfg =>
     cfg.RegisterServicesFromAssembly(typeof(Medlog.Application.Auth.Handlers.SignupHandler).Assembly));
 builder.Services.AddValidatorsFromAssembly(typeof(Medlog.Application.Auth.DTOs.SignupRequest).Assembly);
 
-// If you installed FluentValidation.AspNetCore, keep these:
 builder.Services.AddFluentValidationAutoValidation();
-builder.Services.AddFluentValidationClientsideAdapters(); // optional
+builder.Services.AddFluentValidationClientsideAdapters();
 
-// ── Infrastructure (EF/Repos/Hasher/JWT implementations) ─────────────────────
+// ── Infrastructure ────────────────────────────────────────────────────────────
 Console.WriteLine("▶ 4. Add Infrastructure");
 builder.Services.AddInfrastructure(builder.Configuration);
 
-// ⚠️ Do NOT re-register IPasswordHasher here; Infrastructure already adds it as Singleton
-// builder.Services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
-
-// Concrete schedules service (controller uses this)
+// لا تعيد تسجيل IPasswordHasher هنا
 builder.Services.AddScoped<ScheduleService>();
 
-// Correct casing:
 builder.Services.AddHttpContextAccessor();
-// If you implemented CurrentUser in Medlog.Api.Services:
 builder.Services.AddScoped<Medlog.Domain.Abstractions.Services.ICurrentUser, Medlog.Api.Services.CurrentUser>();
 
 // ── Auth (JWT) ────────────────────────────────────────────────────────────────
@@ -112,11 +119,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-// CORS (dev; loosen as needed)
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 
 Console.WriteLine("▶ 6. Build app");
 var app = builder.Build();
+
+// ── Exceptions → return nice JSON in DEV ─────────────────────────────────────
 
 // ── Exceptions → map UnauthorizedAccessException to 401 JSON ─────────────────
 Console.WriteLine("▶ 7. Configure middleware");
@@ -126,21 +134,29 @@ app.UseExceptionHandler(cfg =>
     {
         var feature = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
         var ex = feature?.Error;
-
-        if (ex is UnauthorizedAccessException uae)
+        if (ex is not null)
         {
-            Console.WriteLine($"AUTH 401: reason={uae.Message}");
-            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            await ctx.Response.WriteAsJsonAsync(new { error = "Invalid credentials." });
-            return;
+            ctx.Response.StatusCode = 500;
+            await ctx.Response.WriteAsJsonAsync(new
+            {
+                type = "https://tools.ietf.org/html/rfc9110#section-15.6.1",
+                title = "Internal Server Error (DEV)",
+                message = ex.Message,
+                inner = ex.InnerException?.Message,
+                stack = ex.StackTrace
+            });
         }
     });
+});
+
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+  ForwardedHeaders = ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedFor
 });
 
 app.UseSwagger();
 app.UseSwaggerUI();
 
-app.UseHttpsRedirection();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();

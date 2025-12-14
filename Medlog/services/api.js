@@ -22,36 +22,42 @@ export const api = axios.create({
 });
 
 // Endpoints that should NOT carry Authorization (avoid CORS preflight)
-const PUBLIC_PATHS = [
-  "/interactions/check",     // POST { names: [...] }
-  // add more public GET/POST routes here if needed
-];
 
-function isPublicPath(url = "") {
-  // url may be relative ("/interactions/check") or absolute (with baseURL)
-  try {
-    // Normalize to just the path portion
-    const u = url.startsWith("http") ? new URL(url) : new URL(url, BASE_URL);
-    const path = u.pathname.replace(/\/+$/, ""); // strip trailing slash
-    return PUBLIC_PATHS.some((p) => path.endsWith(p));
-  } catch {
-    // Fallback: simple includes check
-    return PUBLIC_PATHS.some((p) => String(url).includes(p));
-  }
+function absolutize(url) {
+  try { return new URL(url, api.defaults.baseURL).href; }
+  catch { return (api.defaults.baseURL || "") + (url || ""); }
 }
 
 api.interceptors.request.use(async (config) => {
-  // Skip auth header on public endpoints to prevent unnecessary OPTIONS preflight / 405
-  if (isPublicPath(config.url)) {
-    if (config.headers && "Authorization" in config.headers) {
-      delete config.headers.Authorization;
+  // --- normalize path to avoid /api/v1/api/v1 ---
+  if (typeof config.url === "string") {
+    // ensure single leading slash
+    let u = config.url.replace(/^\/*/, "/");
+
+    // if baseURL already ends with /api/v1 and url also starts with /api/v1, strip the second
+    if (api.defaults.baseURL?.endsWith("/api/v1") && u.startsWith("/api/v1/")) {
+      u = u.replace(/^\/api\/v1\//, "/");
     }
+    config.url = u;
+  }
+  
+    const full = absolutize(config.url || "");
+  const base = new URL(api.defaults.baseURL);
+  const isSameOrigin = new URL(full).origin === base.origin;
+
+  const PUBLIC_PATHS = ["/interactions/check"];
+  const path = new URL(full).pathname.replace(/\/+$/, "");
+  const isPublic = isSameOrigin && PUBLIC_PATHS.some((p) => path.endsWith(p));
+  const isExternal = !isSameOrigin;
+
+  if (isExternal || isPublic) {
+    if (config.headers && "Authorization" in config.headers) delete config.headers.Authorization;
     return config;
   }
 
   const token = await AsyncStorage.getItem("auth_token");
   if (token) {
-    if (!config.headers) config.headers = {};
+    config.headers = config.headers ?? {};
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
@@ -61,10 +67,13 @@ api.interceptors.request.use(async (config) => {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    // eslint-disable-next-line no-console
+    let loggedUrl = "";
+    try { loggedUrl = new URL(err?.config?.url || "", api.defaults.baseURL).href; }
+    catch { loggedUrl = (api.defaults.baseURL || "") + (err?.config?.url || ""); }
+
     console.log("API error", {
       method: err?.config?.method,
-      url: (api.defaults.baseURL || "") + (err?.config?.url || ""),
+      url: loggedUrl,
       status: err?.response?.status,
       data: err?.response?.data,
       msg: err?.message,

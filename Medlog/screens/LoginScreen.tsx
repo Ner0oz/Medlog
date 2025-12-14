@@ -9,6 +9,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../services/api';
 import { useUser } from "../contexts/UserContext";
 import { getProfile } from "../services/profile";
+import { useAvatarCache } from '../init/AvatarBootGate';
+import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
+import { fetchDependents } from '../services/dependents';
+import { cacheAvatarFromApi, cacheMany } from '../services/avatarCache';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -20,6 +24,7 @@ export default function LoginScreen() {
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(false);
 
+const { refreshSelf } = useAvatarCache(); // <-- from your provider
 const { setUser } = useUser();
 
 const handleLogin = async () => {
@@ -63,8 +68,20 @@ try {
   setUser(null);
 }
 
+    // 4) Prewarm avatars (self first, then dependents)
+    //    This ensures Home/Services have avatars ready immediately.
+    try {
+  const selfId = await getSelfSubjectIdCached();
+  if (selfId) await cacheAvatarFromApi(selfId, { force: true }); // ensure self avatar cached this session
 
-    // 4) Redirect
+  const deps = await fetchDependents();
+  await cacheMany(deps.map(d => d.id));                           // cache dependents (TTL guarded)
+} catch (e) {
+  console.warn('[login] warm cache failed', e);
+}
+
+
+    // 5) Redirect
     router.replace("./home");
   } catch (e: any) {
     const msg =

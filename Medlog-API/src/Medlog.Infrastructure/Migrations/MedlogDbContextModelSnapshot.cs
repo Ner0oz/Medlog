@@ -22,7 +22,7 @@ namespace Medlog.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("Dose", b =>
+            modelBuilder.Entity("Medlog.Domain.Entities.Dose", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -41,13 +41,18 @@ namespace Medlog.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("planned_at");
 
-                    b.Property<Guid>("ScheduleId")
+                    b.Property<Guid>("ScheduleItemId")
                         .HasColumnType("uuid")
-                        .HasColumnName("schedule_id");
+                        .HasColumnName("schedule_item_id");
+
+                    b.Property<Guid?>("ScheduleItemId1")
+                        .HasColumnType("uuid")
+                        .HasColumnName("schedule_item_id1");
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
                         .HasColumnName("status");
 
                     b.Property<Guid>("SubjectId")
@@ -58,13 +63,16 @@ namespace Medlog.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("taken_at");
 
-                    b.HasKey("Id");
+                    b.HasKey("Id")
+                        .HasName("pk_doses");
 
-                    b.HasIndex("PlannedAt");
+                    b.HasIndex("ScheduleItemId")
+                        .HasDatabaseName("ix_doses_schedule_item_id");
 
-                    b.HasIndex("SubjectId", "PlannedAt");
+                    b.HasIndex("ScheduleItemId1")
+                        .HasDatabaseName("ix_doses_schedule_item_id1");
 
-                    b.ToTable("doses", (string)null);
+                    b.ToTable("doses", "public");
                 });
 
             modelBuilder.Entity("Medlog.Domain.Entities.Medication", b =>
@@ -100,75 +108,13 @@ namespace Medlog.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
-                    b.HasKey("Id");
+                    b.HasKey("Id")
+                        .HasName("pk_medications");
 
-                    b.HasIndex("SubjectId");
-
-                    b.ToTable("medications", (string)null);
+                    b.ToTable("medications", "public");
                 });
 
-            modelBuilder.Entity("Medlog.Domain.Entities.User", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)");
-
-                    b.Property<string>("PasswordHash")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)")
-                        .HasColumnName("password_hash");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Email")
-                        .IsUnique();
-
-                    b.ToTable("users", (string)null);
-                });
-
-            modelBuilder.Entity("Medlog.Domain.Entities.UserProfile", b =>
-                {
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime?>("Dob")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("FirstName")
-                        .HasMaxLength(120)
-                        .HasColumnType("character varying(120)");
-
-                    b.Property<string>("LastName")
-                        .HasMaxLength(120)
-                        .HasColumnType("character varying(120)");
-
-                    b.Property<string>("Phone")
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.HasKey("UserId");
-
-                    b.HasIndex("Phone")
-                        .IsUnique();
-
-                    b.ToTable("user_profiles", (string)null);
-                });
-
-            modelBuilder.Entity("Schedule", b =>
+            modelBuilder.Entity("Medlog.Domain.Entities.Schedule", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -187,13 +133,9 @@ namespace Medlog.Infrastructure.Migrations
                         .HasColumnType("date")
                         .HasColumnName("end_date");
 
-                    b.Property<Guid>("MedicationId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("medication_id");
-
                     b.Property<string>("RuleJson")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasColumnType("jsonb")
                         .HasColumnName("rule_json");
 
                     b.Property<DateOnly>("StartDate")
@@ -205,7 +147,6 @@ namespace Medlog.Infrastructure.Migrations
                         .HasColumnName("subject_id");
 
                     b.Property<string>("Timezone")
-                        .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("timezone");
 
@@ -213,11 +154,224 @@ namespace Medlog.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
-                    b.HasKey("Id");
+                    b.HasKey("Id")
+                        .HasName("pk_schedules");
 
-                    b.HasIndex("SubjectId", "Active");
+                    b.HasIndex("SubjectId", "Active")
+                        .IsUnique()
+                        .HasDatabaseName("ix_schedules_subject_id_active")
+                        .HasFilter("\"end_date\" IS NULL");
 
-                    b.ToTable("schedules", (string)null);
+                    b.ToTable("schedules", "public");
+                });
+
+            modelBuilder.Entity("Medlog.Domain.Entities.ScheduleItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("end_date");
+
+                    b.Property<Guid>("MedicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("medication_id");
+
+                    b.Property<Guid?>("MedicationId1")
+                        .HasColumnType("uuid")
+                        .HasColumnName("medication_id1");
+
+                    b.Property<string>("RuleJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("rule_json");
+
+                    b.Property<Guid>("ScheduleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("schedule_id");
+
+                    b.Property<Guid?>("ScheduleId1")
+                        .HasColumnType("uuid")
+                        .HasColumnName("schedule_id1");
+
+                    b.Property<DateOnly?>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_schedule_items");
+
+                    b.HasIndex("MedicationId")
+                        .HasDatabaseName("ix_schedule_items_medication_id");
+
+                    b.HasIndex("MedicationId1")
+                        .HasDatabaseName("ix_schedule_items_medication_id1");
+
+                    b.HasIndex("ScheduleId")
+                        .HasDatabaseName("ix_schedule_items_schedule_id");
+
+                    b.HasIndex("ScheduleId1")
+                        .HasDatabaseName("ix_schedule_items_schedule_id1");
+
+                    b.ToTable("schedule_items", "public");
+                });
+
+            modelBuilder.Entity("Medlog.Domain.Entities.SubjectAccess", b =>
+                {
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("Relationship")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("relationship");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("role");
+
+                    b.HasKey("SubjectId", "UserId")
+                        .HasName("pk_subject_access");
+
+                    b.HasIndex("SubjectId")
+                        .IsUnique()
+                        .HasDatabaseName("subject_access_one_self")
+                        .HasFilter("relationship = 'self'");
+
+                    b.ToTable("subject_access", (string)null);
+                });
+
+            modelBuilder.Entity("Medlog.Domain.Entities.User", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("Id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("Email");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("password_hash");
+
+                    b.HasKey("Id")
+                        .HasName("pk_users");
+
+                    b.HasIndex("Email")
+                        .IsUnique()
+                        .HasDatabaseName("ix_users_email");
+
+                    b.ToTable("users", (string)null);
+                });
+
+            modelBuilder.Entity("Medlog.Domain.Entities.UserProfile", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTime?>("Dob")
+                        .HasColumnType("date")
+                        .HasColumnName("dob");
+
+                    b.Property<string>("FirstName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("first_name");
+
+                    b.Property<string>("LastName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("last_name");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("phone");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("UserId")
+                        .HasName("pk_user_profiles");
+
+                    b.ToTable("user_profiles", (string)null);
+                });
+
+            modelBuilder.Entity("Medlog.Domain.Entities.Dose", b =>
+                {
+                    b.HasOne("Medlog.Domain.Entities.ScheduleItem", null)
+                        .WithMany()
+                        .HasForeignKey("ScheduleItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_doses_schedule_items_schedule_item_id");
+
+                    b.HasOne("Medlog.Domain.Entities.ScheduleItem", "ScheduleItem")
+                        .WithMany("Doses")
+                        .HasForeignKey("ScheduleItemId1")
+                        .HasConstraintName("fk_doses_schedule_items_schedule_item_id1");
+
+                    b.Navigation("ScheduleItem");
+                });
+
+            modelBuilder.Entity("Medlog.Domain.Entities.ScheduleItem", b =>
+                {
+                    b.HasOne("Medlog.Domain.Entities.Medication", null)
+                        .WithMany()
+                        .HasForeignKey("MedicationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_schedule_items_medications_medication_id");
+
+                    b.HasOne("Medlog.Domain.Entities.Medication", "Medication")
+                        .WithMany("ScheduleItems")
+                        .HasForeignKey("MedicationId1")
+                        .HasConstraintName("fk_schedule_items_medications_medication_id1");
+
+                    b.HasOne("Medlog.Domain.Entities.Schedule", null)
+                        .WithMany()
+                        .HasForeignKey("ScheduleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_schedule_items_schedules_schedule_id");
+
+                    b.HasOne("Medlog.Domain.Entities.Schedule", "Schedule")
+                        .WithMany("Items")
+                        .HasForeignKey("ScheduleId1")
+                        .HasConstraintName("fk_schedule_items_schedules_schedule_id1");
+
+                    b.Navigation("Medication");
+
+                    b.Navigation("Schedule");
                 });
 
             modelBuilder.Entity("Medlog.Domain.Entities.UserProfile", b =>
@@ -226,7 +380,23 @@ namespace Medlog.Infrastructure.Migrations
                         .WithOne()
                         .HasForeignKey("Medlog.Domain.Entities.UserProfile", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .IsRequired()
+                        .HasConstraintName("fk_user_profiles_users_user_id");
+                });
+
+            modelBuilder.Entity("Medlog.Domain.Entities.Medication", b =>
+                {
+                    b.Navigation("ScheduleItems");
+                });
+
+            modelBuilder.Entity("Medlog.Domain.Entities.Schedule", b =>
+                {
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("Medlog.Domain.Entities.ScheduleItem", b =>
+                {
+                    b.Navigation("Doses");
                 });
 #pragma warning restore 612, 618
         }

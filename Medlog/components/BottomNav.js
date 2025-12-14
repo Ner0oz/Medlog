@@ -64,23 +64,25 @@ export default function BottomNav() {
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    position: 'absolute',
-    left: 0, right: 0, bottom: -18,
-    backgroundColor: '#FFFFFF',
-    zIndex: 9999,          // يظهر فوق المحتوى
-    elevation: 12,         // للأندرويد
-    borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
-  },
-  bottomNav: {
-    height: 48,            // يتطابق مع NAV_HEIGHT في _layout
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingHorizontal: 12,
-    backgroundColor: '#FFFFFF',
-  },
+safe: {
+  position: 'absolute',
+  left: 0, right: 0, bottom: 0,    // ✅ لا تستخدم -18
+  backgroundColor: '#FFFFFF',
+  zIndex: 9999,
+  elevation: 120,
+  // borderTopWidth: 11,
+  // borderTopColor: '#E5E7EB',
+},
+bottomNav: {
+  height: 48,                      // ✅ يطابق BAR_H
+  flexDirection: 'row-reverse',
+  alignItems: 'center',
+  justifyContent: 'space-around',
+  paddingHorizontal: 12,
+  paddingBottom: -9,
+  paddingTop: 11,
+  backgroundColor: '#FFFFFF',
+},
   navItem: { alignItems: 'center', justifyContent: 'center', flex: 1 },
   navIcon: { marginBottom: 4 },
   navLabel: { fontSize: 12, color: '#9CA3AF' },

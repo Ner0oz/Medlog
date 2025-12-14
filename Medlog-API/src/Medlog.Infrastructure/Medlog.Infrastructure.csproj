@@ -18,6 +18,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Medlog.Domain\Medlog.Domain.csproj" />
     <ProjectReference Include="..\Medlog.Application\Medlog.Application.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="9.0.9" />
+    <PackageReference Include="System.Net.Http.Json" Version="8.0.0" />
   </ItemGroup>
 
 </Project>

@@ -1,50 +1,111 @@
-# Welcome to your Expo app 👋
+# Medlog - Senior Project
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Medical interaction and vitals tracking application.
 
-## Get started
+## 🚀 Quick Start Guide (How to Run)
 
-1. Install dependencies
+To run the project, you need two terminals open (one for the Backend, one for the Frontend).
 
-   ```bash
-   npm install
-   ```
+### 1️⃣ Start the Backend (.NET)
 
-2. Start the app
+1.  Open a terminal in VS Code.
+    
+2.  Navigate to the API project folder:
+    
+    ```
+    cd Medlog-API/src/Medlog.Api
+    
+    ```
+    
+3.  Run the server:
+    
+    ```
+    dotnet run
+    
+    ```
+    
+    _Wait until you see: `▶ 9. Run`_
+    
 
-   ```bash
-   npx expo start
-   ```
+### 2️⃣ Start the Frontend (Mobile App)
 
-In the output, you'll find options to open the app in a
+1.  Open a **new** terminal (or split the current one).
+    
+2.  Navigate to the mobile app folder:
+    
+    ```
+    cd Medlog
+    
+    ```
+    
+3.  Start the Expo server (clearing cache):
+    
+    ```
+    npx expo start -c
+    
+    ```
+    
+4.  Scan the QR code with your **Camera** app on your phone.
+    
+    -   Note: You need to have `Expo Go` app on your phone in order to open our app.
+    
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## ⚙️ Configuration (Important!)
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+If the mobile app cannot connect to the backend (Network Error):
 
-## Get a fresh project
+1.  **Find your Computer IP:**
+    
+    -   Windows: Run `ipconfig` in a terminal.
+        
+    -   Mac: Run `ifconfig`.
+        
+    -   Look for your IPv4 address (e.g., `192.168.1.15`).
+        
+2.  **Update the IP in the code:**
+    
+    -   Open `Medlog/services/api.js`.
+        
+    -   Update `DEFAULT_DEV` with your IP:
+        
+        ```
+        const DEFAULT_DEV = "[http://192.168.1.15:5033](http://192.168.1.15:5033)"; // <-- Put your IP here
+        
+        ```
+        
 
-When you're ready, run:
+## 🛠 First Time Setup
 
-```bash
-npm run reset-project
+If you just cloned this repository for the first time, run these commands once before starting:
+
+**Backend Setup:**
+
+```
+cd Medlog-API
+dotnet restore
+
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+_Note: Ensure you have the `appsettings.Local.json` file with the Supabase credentials._
 
-## Learn more
+**Frontend Setup:**
 
-To learn more about developing your project with Expo, look at the following resources:
+```
+cd Medlog
+npm install
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```
 
-## Join the community
+## 📁 Project Structure
 
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+-   **Medlog-API/**: The Backend code (.NET 9)
+    
+    -   `src/Medlog.Api`: Controllers and endpoints.
+        
+    -   `src/Medlog.Infrastructure`: Database and Services logic.
+        
+-   **Medlog/**: The Frontend code (React Native / Expo)
+    
+    -   `screens/`: The UI screens.
+        
+    -   `services/`: API calls and logic.
