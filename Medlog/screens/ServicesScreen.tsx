@@ -15,7 +15,7 @@ import { fetchDependents, type DependentRow } from '../services/dependents';
 import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
 import { cacheAvatarFromApi } from '../services/avatarCache';
 import { setSelectedSubjectId as saveSelectedSubjectId } from '../services/subjectSelection';
-
+import { on } from '../services/events';
 
 const ion = (name: React.ComponentProps<typeof Ionicons>['name']) =>
   ({ lib: 'Ionicons' as const, name });
@@ -247,6 +247,37 @@ useFocusEffect(
     })();
     return () => { cancelled = true; };
   }, [displayName, selfLocalUri]);
+
+useEffect(() => {
+  const unsub = on('avatar:changed', async ({ subjectId }) => {
+    // if the changed subject is currently selected, refresh its URI
+    const targetId = selectedSubjectId ?? selfId ?? null;
+    if (!targetId || subjectId !== targetId) return;
+
+    const uri = await cacheAvatarFromApi(subjectId, { force: true });
+    // update options array with the new uri
+    setOptions(prev =>
+      prev.map(o => (o.id === targetId ? { ...o, avatarUri: uri ?? null } : o))
+    );
+  });
+  return unsub;
+}, [selectedSubjectId, selfId]);
+
+// Optional: ensure freshness whenever screen gains focus
+useFocusEffect(
+  React.useCallback(() => {
+    let dead = false;
+    (async () => {
+      const targetId = selectedSubjectId ?? selfId ?? null;
+      if (!targetId) return;
+      const uri = await cacheAvatarFromApi(targetId, { force: true });
+      if (!dead) {
+        setOptions(prev => prev.map(o => (o.id === targetId ? { ...o, avatarUri: uri ?? null } : o)));
+      }
+    })();
+    return () => { dead = true; };
+  }, [selectedSubjectId, selfId])
+);
 
   // show arrow only if we actually have dependents (more than 1 option)
   const showArrow = options.length > 1;

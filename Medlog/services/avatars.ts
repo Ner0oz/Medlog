@@ -4,6 +4,7 @@ import { uploadAsync as uploadAsyncLegacy } from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system';
 import { toAbsoluteUrl } from './http';
+import { invalidateAndRefreshAvatar, removeLocalAvatar, cacheAvatarFromApi } from './avatarCache'; // <-- add this import
 
 export async function createAvatarUploadUrl(subjectId: string, fileName: string) {
   const { data } = await api.post('/avatars/upload-url', { subjectId, fileName });
@@ -46,4 +47,26 @@ export async function clearAvatarPath(subjectId: string): Promise<void> {
 export async function getAvatarViewUrl(subjectId: string) {
   const { data } = await api.get(`/avatars/${subjectId}/url`);
   return data as { url: string }; // may be absolute or relative
+}
+
+
+export async function uploadAvatarAndRefresh(
+  subjectId: string,
+  fileUri: string,
+  contentType: string,
+  fileName: string
+): Promise<string | null> {
+  const { uploadUrl, path } = await createAvatarUploadUrl(subjectId, fileName);
+  await uploadAvatarFile(uploadUrl, fileUri, contentType);
+  await setAvatarPath(subjectId, path);
+
+  // 🔁 Bust local cache then fetch fresh (force new signed URL / file)
+  await removeLocalAvatar(subjectId);
+  return await cacheAvatarFromApi(subjectId, { force: true });
+}
+
+export async function deleteAvatarAndRefresh(subjectId: string): Promise<string | null> {
+  await clearAvatarPath(subjectId);      // server delete
+  await removeLocalAvatar(subjectId);    // local file + meta entry removed
+  return await cacheAvatarFromApi(subjectId, { force: true });
 }

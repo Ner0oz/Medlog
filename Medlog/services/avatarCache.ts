@@ -256,3 +256,20 @@ export async function clearAllAvatarCache(): Promise<void> {
   }
   await AsyncStorage.removeItem(META_KEY);
 }
+
+// ⬇️ add this near the other exports
+export async function invalidateAndRefreshAvatar(subjectId: string): Promise<string | null> {
+  try {
+    // removes local file + meta entry for this subject
+    await removeLocalAvatar(subjectId);
+  } catch { /* ignore */ }
+
+  // force a fresh fetch (new signed URL and/or re-download)
+  try {
+    return await cacheAvatarFromApi(subjectId, { force: true });
+  } catch {
+    return null;
+  }
+}
+
+
