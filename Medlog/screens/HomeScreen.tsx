@@ -54,6 +54,7 @@ const PILL = require("../assets/images/pill.png");
 const SYRUP = require("../assets/images/syrup.png");
 const NEEDLE = require("../assets/images/needle.png");
 
+
 /* ===== Types ===== */
 type DepItem = DependentRow & { localUri: string | null };
 type Chip = {
@@ -83,6 +84,7 @@ export default function HomeScreen() {
   const [lang] = useState<"en" | "ar">(getInitialLang());
   useEffect(() => { setLocale(lang); }, [lang]);
   const isRTL = lang === "ar";
+
 
   /* ===== bootstrap auth + profile ===== */
   useEffect(() => {
@@ -305,7 +307,7 @@ export default function HomeScreen() {
     if (selfSubjectId && selectedSubjectId) { loadReminders(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selfSubjectId, selectedSubjectId]);
-
+const isArabicName = (text: string | any[]) => /[\u0600-\u06FF]/.test(String(text));
   const handleTaken = async (r: ReminderUI) => {
     if (r.status === "taken") return;
     try {
@@ -342,6 +344,7 @@ export default function HomeScreen() {
    useEffect(() => { if (selfFileUri) setAvatarVer(v => v + 1); }, [selfFileUri]);
 
   return (
+    
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
         {Platform.OS === "android" ? <View style={{ height: StatusBar.currentHeight }} /> : null}
@@ -356,10 +359,13 @@ export default function HomeScreen() {
               style={styles.profileImage}
               onError={() => {}}
             />
-            <View style={{ marginStart: isRTL ? 0 : 10, marginEnd: isRTL ? 10 : 0 }}>
-              <Text style={styles.welcomeText}>{t("welcome_name", { name: displayName })}</Text>
-              <Text style={styles.dateText}>{formattedDate}</Text>
-            </View>
+<View style={{ marginStart: isRTL ? 0 : 10, marginEnd: isRTL ? 10 : 0 }}>
+  <Text style={styles.welcomeText}>
+    {isArabicName(displayName) ? "مرحبا" : "Welcome"} {displayName}
+  </Text>
+  <Text style={styles.dateText}>{formattedDate}</Text>
+</View>
+
           </View>
         </ImageBackground>
 
