@@ -1,6 +1,5 @@
-// services/subjectSelection.ts
-import { getSelfSubjectIdCached } from './selfSubjectIdCache';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getSelfSubjectIdCached } from './selfSubjectIdCache';
 
 const KEY = 'selected_subject_id';
 
@@ -13,11 +12,12 @@ export async function getSelectedSubjectId(): Promise<string | null> {
   return (await AsyncStorage.getItem(KEY)) || null;
 }
 
-/** Resolve subjectId in this priority:
- *  1) explicit param
- *  2) saved selection
- *  3) self
- */
+/** NEW: clear the saved selection */
+export async function clearSelectedSubjectId(): Promise<void> {
+  try { await AsyncStorage.removeItem(KEY); } catch {}
+}
+
+/** Resolve subjectId priority: explicit → saved selection → self */
 export async function resolveActiveSubjectId(explicit?: string | null) {
   if (explicit) return explicit;
   const saved = await getSelectedSubjectId();
