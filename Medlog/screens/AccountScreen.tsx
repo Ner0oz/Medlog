@@ -13,7 +13,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { useUser } from '../contexts/UserContext';
 import { createLinkCode } from '../services/dependents';
-import { createAvatarUploadUrl, uploadAvatarFile, setAvatarPath, clearAvatarPath } from '../services/avatars';
+import { createAvatarUploadUrl, uploadAvatarFile, uploadAvatarAndRefresh, deleteAvatarAndRefresh } from '../services/avatars';
 import { removeLocalAvatar, cacheAvatarFromApi } from '../services/avatarCache';
 import { useAvatarCache } from '../init/AvatarBootGate'; 
 import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
@@ -22,6 +22,7 @@ import { clearAllAppData } from '../services/appCache';
 import { getDependentsCached } from '../services/dependentsCache';
 import { getCachedMetrics, hydrateMetrics } from '../services/metricsCache';
 import { getSelectedSubjectId } from '../services/subjectSelection';
+import { emit } from '../services/events';
 
 const AVATAR = require("../assets/images/avatar.png");
 
@@ -115,6 +116,7 @@ useEffect(() => {
   }
 
   async function confirmUpload() {
+    
     if (!previewUri) return;
     if (!selfSubjectId) {
       if (selfLoading) return;
@@ -144,12 +146,9 @@ useEffect(() => {
           await uploadAvatarFile(uploadUrl, fileUri, contentType);
 
     // 5) Persist storage path on the profile
-    await setAvatarPath(selfSubjectId, path);
-
-  // 6) Bust local file cache then recache the new photo
-  await removeLocalAvatar(selfSubjectId);
-  const fresh = await cacheAvatarFromApi(selfSubjectId);
+  const fresh = await uploadAvatarAndRefresh(selfSubjectId, fileUri, contentType, fileName);
   setSelfFileUri(fresh ?? null);
+  emit('avatar:changed', { subjectId: selfSubjectId }); 
     setModalOpen(false);
     setPreviewUri(null);
     Alert.alert('تم', 'تم تحديث صورتك الشخصية.');
@@ -157,7 +156,8 @@ useEffect(() => {
     console.error(e);
     Alert.alert('خطأ', e?.message ?? 'تعذر رفع الصورة.');
   } finally {
-    setUploadBusy(false);
+    setUploadBusy(false);  const fresh = await cacheAvatarFromApi(selfSubjectId);
+  setSelfFileUri(fresh ?? null);
   }
 }
 
@@ -173,9 +173,9 @@ useEffect(() => {
           onPress: async () => {
             try {
               if (!selfSubjectId) return;
-              await clearAvatarPath(selfSubjectId);   // server
-              await removeLocalAvatar(selfSubjectId); // local file
-              setSelfFileUri(null);  
+              const fresh = await deleteAvatarAndRefresh(selfSubjectId);
+              setSelfFileUri(fresh ?? null);                          // null => placeholder
+              emit('avatar:changed', { subjectId: selfSubjectId }); 
               Alert.alert('تم', 'تم حذف صورتك الشخصية.');
             } catch (e: any) {
               console.error(e);

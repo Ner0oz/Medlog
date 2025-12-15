@@ -29,14 +29,14 @@ import { bootstrapAuthHeader } from "../services/auth";
 import { getProfile } from "../services/profile";
 import { useAvatarCache } from "../init/AvatarBootGate";
 import { useFocusEffect } from "@react-navigation/native";
-import { cacheAvatarFromApi } from "../services/avatarCache";
-
+import { on } from '../services/events';
+import { setSelectedSubjectId as saveSelectedSubjectId, getSelectedSubjectId } from '../services/subjectSelection';
 /* ====== Dependents ====== */
 import {
   CANON_TO_REL,
   type DependentRow,
 } from "../services/dependents";
-import { cacheMany } from "../services/avatarCache";
+import { cacheMany, cacheAvatarFromApi } from "../services/avatarCache";
 import { getDependentsCached } from "../services/dependentsCache";
 
 /* ====== Reminders API ====== */
@@ -117,6 +117,29 @@ export default function HomeScreen() {
 
   useEffect(() => { loadSelfAndSelect(); }, [loadSelfAndSelect]);
 
+  useEffect(() => {
+  if (!selfSubjectId) return;
+  const unsub = on('avatar:changed', async ({ subjectId }) => {
+    if (subjectId !== selfSubjectId) return;
+    const uri = await cacheAvatarFromApi(selfSubjectId, { force: true }); // force re-fetch
+    setSelfFileUri(uri ?? null);
+  });
+  return unsub;
+}, [selfSubjectId]);
+
+// Optional: also force-refresh when screen gains focus
+useFocusEffect(
+  useCallback(() => {
+    let cancelled = false;
+    (async () => {
+      if (!selfSubjectId) return;
+      const uri = await cacheAvatarFromApi(selfSubjectId, { force: true });
+      if (!cancelled) setSelfFileUri(uri ?? null);
+    })();
+    return () => { cancelled = true; };
+  }, [selfSubjectId])
+);
+
   // Always convert self avatar to a *local file* (stable, non-expiring)
   useEffect(() => {
     let cancelled = false;
@@ -130,7 +153,7 @@ export default function HomeScreen() {
       }
     })();
     return () => { cancelled = true; };
-  }, [selfSubjectId, selfFileUri]);
+  }, [selfSubjectId]);
 
   /* ===== Dependents strip state ===== */
   const [deps, setDeps] = useState<DepItem[]>([]);
@@ -333,16 +356,26 @@ const isArabicName = (text: string | any[]) => /[\u0600-\u06FF]/.test(String(tex
     return lang === "ar" ? "ضيف" : "Guest";
   }, [user, lang]);
 
-  /** اختيار شيب */
-  const onSelectChip = useCallback(async (chip: Chip) => {
-    if (!chip.subjectId) return; // لو ما عنده subjectId نتجاهله
-    setSelectedSubjectId(chip.subjectId);
-    await loadReminders(chip.subjectId);
-  }, [loadReminders]);
+// At mount, restore the saved selection (fallback to self)
+useEffect(() => {
+  (async () => {
+    const saved = await getSelectedSubjectId();
+    if (saved) setSelectedSubjectId(saved);
+  })();
+}, []);
+
+// When user chooses a chip:
+const onSelectChip = useCallback(async (chip: Chip) => {
+  if (!chip.subjectId) return;
+  setSelectedSubjectId(chip.subjectId);
+  await saveSelectedSubjectId(chip.subjectId);        // <— persist
+  await loadReminders(chip.subjectId);
+}, [loadReminders]);
 
    const [avatarVer, setAvatarVer] = useState(0);
    useEffect(() => { if (selfFileUri) setAvatarVer(v => v + 1); }, [selfFileUri]);
 
+   
   return (
     
     <SafeAreaView style={styles.safe}>
