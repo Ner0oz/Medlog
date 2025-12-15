@@ -204,36 +204,48 @@ const onSubmit = async (): Promise<void> => {
             </TouchableOpacity>
 
             {/* Modal للـ DatePicker */}
-            <Modal visible={showDateModal} transparent animationType="slide" onRequestClose={cancelDate}>
-              <Pressable style={styles.backdrop} onPress={cancelDate} />
-              <View style={styles.sheet}>
-                <Text style={styles.sheetTitle}>اختر تاريخ الميلاد</Text>
-                <DateTimePicker
-                  value={tempDob}
-                  mode="date"
-                  display={Platform.OS === "ios" ? "spinner" : "default"}
-                  onChange={(e: DateTimePickerEvent, selected?: Date) => {
-                    if (Platform.OS === "android") {
-                      if (e.type === "set" && selected) setDob(selected);
-                      setShowDateModal(false);
-                    } else {
-                      if (selected) setTempDob(selected);
-                    }
-                  }}
-                  maximumDate={new Date()}
-                />
-                {Platform.OS === "ios" && (
-                  <View style={styles.sheetButtons}>
-                    <TouchableOpacity style={[styles.sheetBtn, styles.cancelBtn]} onPress={cancelDate}>
-                      <Text style={styles.sheetBtnText}>إلغاء</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={[styles.sheetBtn, styles.okBtn]} onPress={confirmDate}>
-                      <Text style={[styles.sheetBtnText, { color: "#fff" }]}>تم</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
-            </Modal>
+<Modal
+  visible={showDateModal}
+  transparent
+  animationType="slide"
+  onRequestClose={cancelDate}
+>
+  <Pressable style={styles.modalBackdrop} onPress={cancelDate} />
+
+  <View style={styles.modalSheet}>
+    <Text style={styles.modalTitle}>اختر تاريخ الميلاد</Text>
+
+<DateTimePicker
+  value={tempDob}
+  mode="date"
+  display="spinner"
+  textColor="#000000"
+  onChange={(e, selected) => {
+    if (selected) setTempDob(selected);
+  }}
+  maximumDate={new Date()}
+/>
+
+
+    {Platform.OS === "ios" && (
+      <View style={styles.modalActions}>
+        <TouchableOpacity
+          style={[styles.modalBtn, styles.modalBtnSecondary]}
+          onPress={cancelDate}
+        >
+          <Text style={styles.modalBtnSecondaryText}>إلغاء</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.modalBtn, styles.modalBtnPrimary]}
+          onPress={confirmDate}
+        >
+          <Text style={styles.modalBtnPrimaryText}>تم</Text>
+        </TouchableOpacity>
+      </View>
+    )}
+  </View>
+</Modal>
           </View>
 
           {/* رقم الجوال */}
@@ -261,7 +273,7 @@ const onSubmit = async (): Promise<void> => {
               </TouchableOpacity>
 
               <TextInput
-                placeholder="05xxxxxxxx"
+                placeholder="5xxxxxxxx"
                 placeholderTextColor="#9AA3AF"
                 style={styles.phoneInput}
                 keyboardType="phone-pad"
@@ -437,20 +449,72 @@ const styles = StyleSheet.create({
   loginLink: { color: "#0F6FB5", fontSize: 12, fontWeight: "700" },
 
   // Modal Styles
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
-  sheet: {
-    position: "absolute",
-    left: 0, right: 0, bottom: 0,
-    backgroundColor: "#007bc2ff",
-    paddingTop: 14, paddingBottom: 18, paddingHorizontal: 16,
-    borderTopLeftRadius: 16, borderTopRightRadius: 16,
-  },
-  sheetTitle: { textAlign: "center", fontSize: 15, color: "#111827", marginBottom: 6 },
-  sheetButtons: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 },
-  sheetBtn: {
-    flex: 1, height: 44, borderRadius: 10, alignItems: "center", justifyContent: "center", borderWidth: 1,
-  },
-  cancelBtn: { marginRight: 8, borderColor: "#E5E7EB" },
-  okBtn: { marginLeft: 8, backgroundColor: "#1273DE", borderColor: "#1273DE" },
-  sheetBtnText: { color: "#111827", fontSize: 14, fontWeight: "600" },
+  modalBackdrop: {
+  flex: 1,
+  backgroundColor: 'rgba(0,0,0,0.25)',
+  justifyContent: 'flex-end',
+  alignItems: 'stretch',
+},
+
+modalSheet: {
+  backgroundColor: '#fff',
+  borderTopLeftRadius: 18,
+  borderTopRightRadius: 18,
+  padding: 20,
+  paddingBottom: 32,
+  alignItems: 'center',
+  shadowColor: '#000',
+  shadowOpacity: 0.1,
+  shadowOffset: { width: 0, height: -2 },
+  shadowRadius: 8,
+  elevation: 10,
+},
+
+modalTitle: {
+  fontSize: 17,
+  fontWeight: '700',
+  color: '#111827',
+  marginBottom: 12,
+  textAlign: 'center',
+},
+
+modalActions: {
+  flexDirection: 'row',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  marginTop: 18,
+  alignSelf: 'stretch',
+  gap: 12,
+},
+
+modalBtn: {
+  flex: 1,
+  height: 42,
+  borderRadius: 10,
+  alignItems: 'center',
+  justifyContent: 'center',
+},
+
+modalBtnSecondary: {
+  backgroundColor: '#F3F4F6',
+  borderWidth: 1,
+  borderColor: '#E5E7EB',
+},
+
+modalBtnSecondaryText: {
+  color: '#374151',
+  fontWeight: '700',
+  fontSize: 15,
+},
+
+modalBtnPrimary: {
+  backgroundColor: '#1D4ED8',
+},
+
+modalBtnPrimaryText: {
+  color: '#fff',
+  fontWeight: '700',
+  fontSize: 15,
+},
+
 });
