@@ -16,7 +16,7 @@ import { useRouter, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { getSelfSubjectIdCached } from "../services/selfSubjectIdCache";
 import { hydrateMetrics } from "../services/metricsCache";
 import { VitalsService } from "../services/vitals"; // Import Vitals Service
-import { setSelectedSubjectId as saveSelectedSubjectId } from "../services/subjectSelection";
+import { setSelectedSubjectId as saveSelectedSubjectId, resolveActiveSubjectId } from "../services/subjectSelection";
 
 export default function VitalsScreen() {
   const router = useRouter();
@@ -40,11 +40,10 @@ export default function VitalsScreen() {
 
 async function loadAllData() {
   try {
-    const sid = subjectIdFromRoute || (await getSelfSubjectIdCached());
+    const sid = await resolveActiveSubjectId(subjectIdFromRoute ?? null);
     if (!sid) return;
     setSubjectId(sid);
-    await saveSelectedSubjectId(sid); // <-- persist current subject for later screens
-    
+
     // 1) metrics/conditions for THIS subject
     const metrics = await hydrateMetrics(sid);
     setHasDiabetes(metrics?.hasDiabetes ?? false);

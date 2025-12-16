@@ -163,7 +163,7 @@ const [idsReady, setIdsReady] = useState(false);
 
   // selection
   const [selectedName, setSelectedName] = useState<string>(displayName);
-
+  
 useFocusEffect(
   React.useCallback(() => {
     let cancelled = false;
@@ -188,10 +188,9 @@ useFocusEffect(
 
   // dropdown state/data
   const [menuOpen, setMenuOpen] = useState(false);
-  const [options, setOptions] = useState<SubjectOption[]>(
-    // seed immediately with "Me" so list is never empty
-    [{ id: null, name: displayName, avatarUri: selfLocalUri ?? null }]
-  );
+   const [options, setOptions] = useState<SubjectOption[]>(
+   [{ id: null, name: displayName, avatarUri: null }]
+ );
   const [loadingOptions, setLoadingOptions] = useState(true);
   const primedOnce = useRef(false);
 
@@ -219,7 +218,7 @@ useFocusEffect(
         const me: SubjectOption = {
           id: sid,
           name: displayName,
-          avatarUri: selfUri ?? selfLocalUri ?? null,
+          avatarUri: selfUri ?? null,
         };
 
         // optimistic selection
@@ -263,6 +262,8 @@ useEffect(() => {
   return unsub;
 }, [selectedSubjectId, selfId]);
 
+const [avatarLoading, setAvatarLoading] = useState(false);
+
 // Optional: ensure freshness whenever screen gains focus
 useFocusEffect(
   React.useCallback(() => {
@@ -270,9 +271,11 @@ useFocusEffect(
     (async () => {
       const targetId = selectedSubjectId ?? selfId ?? null;
       if (!targetId) return;
+      setAvatarLoading(true);
       const uri = await cacheAvatarFromApi(targetId, { force: true });
       if (!dead) {
         setOptions(prev => prev.map(o => (o.id === targetId ? { ...o, avatarUri: uri ?? null } : o)));
+        setAvatarLoading(false);
       }
     })();
     return () => { dead = true; };
@@ -330,16 +333,13 @@ const currentOption = useMemo(() => {
 }, [options, selectedSubjectId, selfId]);
 
 const currentAvatarUri =
-  currentOption?.avatarUri ??
-  (selectedSubjectId && selfId && selectedSubjectId === selfId
-    ? selfLocalUri
-    : null);
+  currentOption?.avatarUri || null;
 
   return (
     <View style={styles.screen}>
       <TopBar
         name={selectedName}
-        avatarUri={currentAvatarUri ?? selfLocalUri}
+        avatarUri={!avatarLoading ? (currentAvatarUri || null) : null}
         showArrow={showArrow}
         menuOpen={menuOpen}
         onPressName={() => setMenuOpen(true)}

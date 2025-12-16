@@ -51,7 +51,7 @@ const [bloodText, setBloodText]   = useState('--');
       {/* ✅ التوب بار ملتصق بالأعلى مباشرة */}
       <StatusBar backgroundColor="#F7FAFC" barStyle="dark-content" />
       <View style={styles.topBarContainer}>
-        <TopBar title="السجل الطبي الشامل" onBack={() => router.replace("./services")} />
+       <TopBar title="السجل الطبي الشامل" onBack={() => router.back()} />
       </View>
 
       {/* ✅ الباقي داخل SafeAreaView */}
@@ -98,7 +98,7 @@ const [bloodText, setBloodText]   = useState('--');
 <TouchableOpacity
   activeOpacity={0.85}
   onPress={() =>
-  router.push({ pathname: "./vitals", params: activeSubjectId ? { subjectId: activeSubjectId } : {} })
+      router.push({ pathname: "./vitals", params: { subjectId: activeSubjectId ?? undefined } })
 }
   style={styles.bigButton}
 >
@@ -110,7 +110,7 @@ const [bloodText, setBloodText]   = useState('--');
 <TouchableOpacity
   activeOpacity={0.85}
   onPress={() =>
-  router.push({ pathname: "./meds", params: activeSubjectId ? { subjectId: activeSubjectId } : {} })
+  router.push({ pathname: "./meds", params: { subjectId: activeSubjectId ?? undefined } })
 }
   style={styles.bigButton}
 >
