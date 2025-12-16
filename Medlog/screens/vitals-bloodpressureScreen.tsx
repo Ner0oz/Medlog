@@ -2,21 +2,43 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated, Dimensions, Easing, StyleSheet, Text, TextInput,
-  TouchableOpacity, View, ScrollView, Alert
+  TouchableOpacity, View, ScrollView, Alert, Modal
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import TopBar from '../components/TopBar';
 import { useRouter } from 'expo-router';
 import { VitalsService } from '../services/vitals';
 
+// --- DATA: INSTRUCTIONS FROM SCREENSHOT ---
+const INSTRUCTIONS = [
+  {
+    id: 1,
+    title: "تجنب المنشطات",
+    description: "تجنب الكافيين أو النيكوتين أو المنشطات الأخرى لمدة ٣٠ دقيقة على الأقل قبل إجراء القياس لأنها يمكن أن ترفع ضغط الدم بشكل مؤقت."
+  },
+  {
+    id: 2,
+    title: "الراحة",
+    description: "استرخ لمدة خمس دقائق على الأقل قبل قياس ضغط الدم."
+  },
+  {
+    id: 3,
+    title: "ضبط وضعيتك بشكل صحيح لإجراء قياس جيد",
+    description: "اجلس بشكل مريح مع وضع قدميك بشكل كامل على الأرض ووضع ذراعك على الطاولة على مستوى الصدر. ضع مقياس ضغط الدم على بشرتك محاولاً تثبيته في نفس المكان عند كل تسجيل."
+  }
+];
+
 export default function VitalsBloodPressure() {
   const router = useRouter();
 
-  // ضغط فقط
+  // --- TUTORIAL STATE ---
+  const [showTutorial, setShowTutorial] = useState(true); // Default to true to show on load
+  // ✅ CHANGED: Track how many cards are visible, start with 1
+  const [visibleCardsCount, setVisibleCardsCount] = useState(1);
+
+  // Vitals State
   const [mode, setMode] = useState<'manual' | 'auto'>('auto');
   const [measuring, setMeasuring] = useState(false);
-
-  // ✅ CHANGED: Initialize with null so it shows (--/--)
   const [sys, setSys] = useState<number | null>(null);
   const [dia, setDia] = useState<number | null>(null);
   const [pulse, setPulse] = useState<number | null>(null);
@@ -38,6 +60,20 @@ export default function VitalsBloodPressure() {
     } else { scaleAnim.stopAnimation(); scaleAnim.setValue(1); }
   }, [measuring]);
 
+  // --- TUTORIAL LOGIC ---
+  // ✅ CHANGED: Logic to reveal next card or close modal
+  const handleAdvanceTutorial = () => {
+    if (visibleCardsCount < INSTRUCTIONS.length) {
+      // Show the next card
+      setVisibleCardsCount(prev => prev + 1);
+    } else {
+      // All cards are shown, close the modal
+      setShowTutorial(false);
+      // TODO: Add AsyncStorage here to save that the user has seen the tutorial
+      // await AsyncStorage.setItem('hasSeenBPTutorial', 'true');
+    }
+  };
+
   const saveToDatabase = async (s: number, d: number, p: number) => {
     setLoading(true);
     try {
@@ -53,16 +89,13 @@ export default function VitalsBloodPressure() {
     }
   };
 
-const startMeasurement = () => {
+  const startMeasurement = () => {
     if (mode !== 'auto') return;
     setMeasuring(true); setSys(null); setDia(null); setPulse(null);
     setTimeout(() => { 
-        // ✅ FIX: Generate random reasonable values
-        // Systolic: 110 - 150
+        // Random values logic
         const s = Math.floor(Math.random() * (150 - 110 + 1)) + 110;
-        // Diastolic: 70 - 95
         const d = Math.floor(Math.random() * (95 - 70 + 1)) + 70;
-        // Pulse: 65 - 90
         const p = Math.floor(Math.random() * (90 - 65 + 1)) + 65;
 
         setSys(s); setDia(d); setPulse(p); 
@@ -71,36 +104,15 @@ const startMeasurement = () => {
     }, 3500);
   };
 
-  // --- UPDATED LOGIC (Standard MOH Categories) ---
+  // Status Logic
   const getStatus = () => {
     if (sys == null || dia == null) return { label: '...', color: '#9CA3AF' };
-
-    // 1. Hypertensive Crisis (Danger)
-    if (sys > 180 || dia > 120) {
-        return { label: 'خطر جداً (أزمة)', color: '#991B1B' }; // Dark Red
-    }
-    // 2. High BP Stage 2
-    if (sys >= 140 || dia >= 90) {
-        return { label: 'مرتفع (مرحلة 2)', color: '#DC2626' }; // Red
-    }
-    // 3. High BP Stage 1
-    if ((sys >= 130 && sys <= 139) || (dia >= 80 && dia <= 89)) {
-        return { label: 'مرتفع (مرحلة 1)', color: '#EA580C' }; // Orange
-    }
-    // 4. Elevated
-    if ((sys >= 120 && sys <= 129) && dia < 80) {
-        return { label: 'مرتفع قليلاً (انتبه)', color: '#F59E0B' }; // Yellow/Amber
-    }
-    // 5. Normal
-    if (sys < 120 && dia < 80) {
-        return { label: 'طبيعي', color: '#16A34A' }; // Green
-    }
-
-    // Default fallback (e.g. low blood pressure logic if needed, usually <90/60)
-    if (sys < 90 || dia < 60) {
-         return { label: 'منخفض', color: '#3B82F6' }; // Blue
-    }
-
+    if (sys > 180 || dia > 120) return { label: 'خطر جداً (أزمة)', color: '#991B1B' };
+    if (sys >= 140 || dia >= 90) return { label: 'مرتفع (مرحلة 2)', color: '#DC2626' };
+    if ((sys >= 130 && sys <= 139) || (dia >= 80 && dia <= 89)) return { label: 'مرتفع (مرحلة 1)', color: '#EA580C' };
+    if ((sys >= 120 && sys <= 129) && dia < 80) return { label: 'مرتفع قليلاً (انتبه)', color: '#F59E0B' };
+    if (sys < 120 && dia < 80) return { label: 'طبيعي', color: '#16A34A' };
+    if (sys < 90 || dia < 60) return { label: 'منخفض', color: '#3B82F6' };
     return { label: 'غير محدد', color: '#9CA3AF' };
   };
 
@@ -110,6 +122,50 @@ const startMeasurement = () => {
     <View style={styles.screen}>
       <TopBar title="إدارة المؤشرات الحيوية" onBack={() => router.back()} />
 
+      {/* --- INSTRUCTION MODAL --- */}
+      <Modal visible={showTutorial} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          {/* Increased height slightly to accommodate stacked cards better */}
+          <View style={[styles.modalContent, { height: '70%' }]}> 
+            
+            {/* Modal Header */}
+            <View style={styles.modalHeader}>
+                <TouchableOpacity onPress={() => setShowTutorial(false)} style={styles.closeBtn}>
+                    <Ionicons name="close" size={24} color="#111827" />
+                </TouchableOpacity>
+                <Text style={styles.modalTitle}>كيفية تسجيل قياس دقيق</Text>
+                <View style={{width: 24}} /> 
+            </View>
+
+            {/* Content Container - Scrollable for stacked cards */}
+            {/* ✅ CHANGED: Removed Step Indicator, added ScrollView, mapped cards */}
+            <ScrollView style={styles.cardsScrollView} showsVerticalScrollIndicator={false}>
+                {INSTRUCTIONS.slice(0, visibleCardsCount).map((instruction, index) => (
+                    <View key={instruction.id} style={[styles.infoCard, index > 0 && styles.cardMarginTop]}>
+                        <View style={styles.stepBadge}>
+                            <Text style={styles.stepBadgeText}>{instruction.id}</Text>
+                        </View>
+                        <View style={styles.textWrapper}>
+                            <Text style={styles.infoTitle}>{instruction.title}</Text>
+                            <Text style={styles.infoDesc}>{instruction.description}</Text>
+                        </View>
+                    </View>
+                ))}
+            </ScrollView>
+
+            {/* Next/Done Button */}
+            <TouchableOpacity style={styles.modalBtn} onPress={handleAdvanceTutorial}>
+                <Text style={styles.modalBtnText}>
+                    {/* ✅ CHANGED: Check against total length */}
+                    {visibleCardsCount === INSTRUCTIONS.length ? 'فهمت' : 'التالي'}
+                </Text>
+            </TouchableOpacity>
+
+          </View>
+        </View>
+      </Modal>
+
+      {/* --- TABS --- */}
       <View style={styles.tabsWrap}>
         <TabItem
           label="السكري"
@@ -183,7 +239,7 @@ const startMeasurement = () => {
   );
 }
 
-// Helpers and Styles (unchanged)
+// Helpers (unchanged)
 function TabItem({ label, icon, active, onPress }: { label: string; icon: React.ReactNode; active: boolean; onPress: () => void; }) {
   return (
     <TouchableOpacity style={styles.tabItem} onPress={onPress} activeOpacity={0.85}>
@@ -211,6 +267,57 @@ const TOPBAR_H = scale(80); const TABS_H = 56;
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F4F7F9' },
+  
+  // --- MODAL STYLES ---
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalContent: { 
+      backgroundColor: '#F2F2F7', // Apple System Gray 6
+      // Height is set inline in the component now
+      borderTopLeftRadius: 24, 
+      borderTopRightRadius: 24, 
+      padding: 24,
+      alignItems: 'center',
+      shadowColor: "#000", shadowOffset: { width: 0, height: -2 }, shadowOpacity: 0.1, shadowRadius: 10, elevation: 20
+  },
+  modalHeader: { flexDirection: 'row-reverse', width: '100%', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+  modalTitle: { fontSize: 20, fontWeight: '700', color: '#111827' },
+  closeBtn: { padding: 4, backgroundColor: '#E5E7EB', borderRadius: 20 },
+  
+  // ✅ CHANGED: New style for the scroll view area
+  cardsScrollView: { flex: 1, width: '100%', marginBottom: 20 },
+
+  infoCard: { 
+      backgroundColor: '#FFFFFF', 
+      width: '100%', 
+      padding: 20, 
+      borderRadius: 16, 
+      flexDirection: 'row-reverse', // RTL layout for content
+      gap: 16,
+      alignItems: 'flex-start',
+      shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2
+  },
+  // ✅ CHANGED: Margin for stacked cards
+  cardMarginTop: { marginTop: 16 },
+  
+  stepBadge: { 
+      width: 32, height: 32, borderRadius: 16, 
+      backgroundColor: '#007AC2', justifyContent: 'center', alignItems: 'center',
+      marginTop: 2
+  },
+  stepBadgeText: { color: '#FFF', fontWeight: 'bold', fontSize: 16 },
+  textWrapper: { flex: 1 },
+  infoTitle: { fontSize: 18, fontWeight: '700', color: '#111827', marginBottom: 8, textAlign: 'right' },
+  infoDesc: { fontSize: 15, color: '#4B5563', lineHeight: 22, textAlign: 'right' },
+
+  modalBtn: { 
+      width: '100%', height: 50, backgroundColor: '#007AC2', 
+      borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginBottom: 10 // Slightly reduced bottom margin
+  },
+  modalBtnText: { color: '#FFF', fontSize: 17, fontWeight: '600' },
+  
+  // Removed stepIndicatorRow, stepDot, stepDotActive styles
+
+  // --- EXISTING STYLES (unchanged) ---
   tabsWrap: {
     position: 'absolute', top: TOPBAR_H, left: 0, right: 0, height: TABS_H,
     backgroundColor: '#FFFFFF', flexDirection: 'row', zIndex: 15,
