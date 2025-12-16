@@ -115,6 +115,20 @@ export default function HomeScreen() {
     setSelectedSubjectId((prev) => prev ?? (id ?? null));
   }, []);
 
+  useEffect(() => {
+  (async () => {
+    // only if we still don't have it
+    if (!selfSubjectId) {
+      const id = await getSelfSubjectIdCached({ force: true } as any);
+      if (id) {
+        setSelfSubjectId(id);
+        setSelectedSubjectId(prev => prev ?? id);
+      }
+    }
+  })();
+}, [selfSubjectId]);
+
+
   useEffect(() => { loadSelfAndSelect(); }, [loadSelfAndSelect]);
 
   useEffect(() => {
