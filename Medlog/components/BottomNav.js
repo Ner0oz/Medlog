@@ -36,7 +36,7 @@ export default function BottomNav() {
       <View style={styles.bottomNav}>
         <NavItem
           label="الرئيسية"
-          icon={<Ionicons name="chatbubble-ellipses-outline" size={22} />}
+          icon={<Ionicons name="home-outline" size={22} />}
           active={isHome}
           onPress={() => go('/home')}
         />
