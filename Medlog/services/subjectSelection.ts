@@ -1,23 +1,41 @@
+// services/subjectSelection.ts
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getSelfSubjectIdCached } from './selfSubjectIdCache';
 
-const KEY = 'selected_subject_id';
+async function currentUserId(): Promise<string | null> {
+  const raw = await AsyncStorage.getItem('auth_user');
+  const u = raw ? JSON.parse(raw) : null;
+  return u?.Id ?? u?.id ?? null;
+}
+const keyFor = (uid: string) => `selected_subject_id:${uid}`;
 
 export async function setSelectedSubjectId(id: string | null) {
-  if (id) await AsyncStorage.setItem(KEY, id);
-  else await AsyncStorage.removeItem(KEY);
+  const uid = await currentUserId();
+  if (!uid) return;
+  const K = keyFor(uid);
+  if (id) await AsyncStorage.setItem(K, id);
+  else await AsyncStorage.removeItem(K);
 }
 
 export async function getSelectedSubjectId(): Promise<string | null> {
-  return (await AsyncStorage.getItem(KEY)) || null;
+  const uid = await currentUserId();
+  if (!uid) return null;
+  const K = keyFor(uid);
+  return (await AsyncStorage.getItem(K)) || null;
 }
 
-/** NEW: clear the saved selection */
-export async function clearSelectedSubjectId(): Promise<void> {
-  try { await AsyncStorage.removeItem(KEY); } catch {}
+export async function clearSelectedSubjectId() {
+  const uid = await currentUserId();
+  if (uid) {
+    await AsyncStorage.removeItem(keyFor(uid));
+    return;
+  }
+  const keys = await AsyncStorage.getAllKeys();
+  const hits = keys.filter(k => k.startsWith('selected_subject_id:'));
+  if (hits.length) await AsyncStorage.multiRemove(hits);
 }
 
-/** Resolve subjectId priority: explicit → saved selection → self */
+/** priority: explicit → per-user saved → per-user self */
 export async function resolveActiveSubjectId(explicit?: string | null) {
   if (explicit) return explicit;
   const saved = await getSelectedSubjectId();

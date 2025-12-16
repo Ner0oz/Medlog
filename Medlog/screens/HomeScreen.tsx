@@ -140,6 +140,17 @@ useFocusEffect(
   }, [selfSubjectId])
 );
 
+// Also refresh self avatar whenever selfSubjectId changes (not only on focus)
+useEffect(() => {
+  let canceled = false;
+  (async () => {
+    if (!selfSubjectId) return;
+    const uri = await cacheAvatarFromApi(selfSubjectId);
+    if (!canceled) setSelfFileUri(uri ?? null);
+  })();
+  return () => { canceled = true; };
+}, [selfSubjectId]);
+
   // Always convert self avatar to a *local file* (stable, non-expiring)
   useEffect(() => {
     let cancelled = false;

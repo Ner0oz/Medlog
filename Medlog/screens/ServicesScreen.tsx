@@ -154,6 +154,38 @@ export default function ServicesScreen(): JSX.Element {
 const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
 const [idsReady, setIdsReady] = useState(false);
 
+// Ensure we have a valid selfId once (even after switching accounts)
+useFocusEffect(
+  React.useCallback(() => {
+    let canceled = false;
+    (async () => {
+      if (!selfId) {
+        const sid = await getSelfSubjectIdCached({ force: true });
+        if (!canceled && sid) {
+          setSelfId(sid);
+          setSelectedSubjectId(prev => prev ?? sid); // first-time default to self
+        }
+      }
+    })();
+    return () => { canceled = true; };
+  }, [selfId])
+);
+
+// Fetch avatar when ids change (not only on focus)
+useEffect(() => {
+  let dead = false;
+  (async () => {
+    const sid = selectedSubjectId ?? selfId ?? null;
+    if (!sid) return;
+    const uri = await cacheAvatarFromApi(sid); // uses cached file:// if present
+    if (!dead) {
+      setOptions(prev => prev.map(o => (o.id === sid ? { ...o, avatarUri: uri ?? null } : o)));
+    }
+  })();
+  return () => { dead = true; };
+}, [selectedSubjectId, selfId]);
+
+
   const displayName = useMemo(() => {
     const first = (user as any)?.firstName as string | undefined;
     if (first && first.trim()) return first;
