@@ -97,7 +97,9 @@ const [bloodText, setBloodText]   = useState('--');
 {/* المؤشرات الحيوية */}
 <TouchableOpacity
   activeOpacity={0.85}
-  onPress={() => router.push({ pathname: "./vitals", params: { subjectId: subjectIdFromRoute } })}
+  onPress={() =>
+  router.push({ pathname: "./vitals", params: activeSubjectId ? { subjectId: activeSubjectId } : {} })
+}
   style={styles.bigButton}
 >
   <MaterialCommunityIcons name="heart-pulse" size={42} color="#007AFF" />
@@ -107,7 +109,9 @@ const [bloodText, setBloodText]   = useState('--');
 {/* الأدوية */}
 <TouchableOpacity
   activeOpacity={0.85}
-  onPress={() => router.push({ pathname: "./meds", params: { subjectId: subjectIdFromRoute } })}
+  onPress={() =>
+  router.push({ pathname: "./meds", params: activeSubjectId ? { subjectId: activeSubjectId } : {} })
+}
   style={styles.bigButton}
 >
   <MaterialCommunityIcons name="pill" size={42} color="#007AFF" />

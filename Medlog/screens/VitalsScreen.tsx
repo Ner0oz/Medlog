@@ -16,6 +16,7 @@ import { useRouter, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { getSelfSubjectIdCached } from "../services/selfSubjectIdCache";
 import { hydrateMetrics } from "../services/metricsCache";
 import { VitalsService } from "../services/vitals"; // Import Vitals Service
+import { setSelectedSubjectId as saveSelectedSubjectId } from "../services/subjectSelection";
 
 export default function VitalsScreen() {
   const router = useRouter();
@@ -42,7 +43,8 @@ async function loadAllData() {
     const sid = subjectIdFromRoute || (await getSelfSubjectIdCached());
     if (!sid) return;
     setSubjectId(sid);
-
+    await saveSelectedSubjectId(sid); // <-- persist current subject for later screens
+    
     // 1) metrics/conditions for THIS subject
     const metrics = await hydrateMetrics(sid);
     setHasDiabetes(metrics?.hasDiabetes ?? false);
@@ -123,10 +125,7 @@ if (bpLogs.length) {
       {/* ✅ TopBar لاصق بالأعلى بدون فريم أبيض */}
       <StatusBar backgroundColor="#F7FAFC" barStyle="dark-content" />
       <View style={styles.topBarContainer}>
-        <TopBar
-          title="المؤشرات الحيوية"
-          onBack={() => router.replace("./medical-record")}
-        />
+      <TopBar title="المؤشرات الحيوية" onBack={() => router.back()} />
       </View>
 
       {/* باقي الشاشة داخل SafeAreaView */}
