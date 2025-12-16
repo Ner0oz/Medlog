@@ -11,6 +11,8 @@ import {
   CANON_TO_REL,
   DependentRow,
 } from "../services/dependents";
+import { setDependentsCache } from "../services/dependentsCache";
+import { emit } from "../services/events";
 
 const colors = {
   bg: "#F3F4F6",
@@ -92,27 +94,42 @@ export default function DependentsListScreen() {
     setList(newOrder.map((item, i) => ({ ...item, priority: i + 1 })));
   };
 
-  const askDelete = () => {
-    const ids = list.filter(x => x.selected).map(x => x.id);
-    if (!ids.length) return Alert.alert("تنبيه", "الرجاء تحديد تابع/تابعين للحذف.");
-    Alert.alert("تأكيد الحذف", `سيتم حذف ${ids.length} عنصرًا، هل تريد المتابعة؟`, [
-      { text: "إلغاء", style: "cancel" },
-      {
-        text: "تأكيد",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await deleteDependents(ids);
-            await refresh();
-            setDeleteMode(false);
-          } catch (err) {
-            console.error(err);
-            Alert.alert("خطأ", "تعذر حذف التابعين.");
-          }
+const askDelete = () => {
+  const ids = list.filter(x => x.selected).map(x => x.id);
+  if (!ids.length) return Alert.alert("تنبيه", "الرجاء تحديد تابع/تابعين للحذف.");
+  Alert.alert("تأكيد الحذف", `سيتم حذف ${ids.length} عنصرًا، هل تريد المتابعة؟`, [
+    { text: "إلغاء", style: "cancel" },
+    {
+      text: "تأكيد",
+      style: "destructive",
+      onPress: async () => {
+        try {
+          await deleteDependents(ids);
+          // Pull fresh list from API, update screen AND cache
+          const rows = await fetchDependents();
+          setDependentsCache(rows);
+          const mapped = rows.map((r) => ({
+            id: r.id,
+            name: r.name,
+            relation: CANON_TO_REL[r.relation],
+            avatar: r.avatar ?? undefined,
+            selected: false,
+            priority: r.priority ?? 0,
+          }));
+          setList(mapped);
+
+          // Tell other screens something changed
+          emit('dependents:changed', { deleted: ids });
+
+          setDeleteMode(false);
+        } catch (err) {
+          console.error(err);
+          Alert.alert("خطأ", "تعذر حذف التابعين.");
         }
-      },
-    ]);
-  };
+      }
+    },
+  ]);
+};
 
   const renderItem = ({ item, drag }: RenderItemParams<(typeof list)[number]>) => {
     const handle = !deleteMode ? (

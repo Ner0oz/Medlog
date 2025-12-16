@@ -1,19 +1,41 @@
 // services/events.ts
-type Events = {
+
+// 1) Define events/payloads
+type EventMap = {
   'avatar:changed': { subjectId: string };
+  'dependents:changed': { deleted?: string[] };
 };
 
-type Handler<T> = (payload: T) => void;
+// 2) Listener store as Partial mapped type
+type Listeners = { [K in keyof EventMap]: Set<(payload: EventMap[K]) => void> };
+const listeners: Partial<Listeners> = {};
 
-const listeners: { [K in keyof Events]?: Set<Handler<Events[K]>> } = {};
+// 3) Create-or-get the correctly typed Set for a given key
+function ensureSet<K extends keyof EventMap>(
+  key: K
+): Set<(payload: EventMap[K]) => void> {
+  const existing = listeners[key] as Set<(payload: EventMap[K]) => void> | undefined;
+  if (existing) return existing;
 
-export function on<K extends keyof Events>(type: K, fn: Handler<Events[K]>) {
-  (listeners[type] ??= new Set()).add(fn);
-  return () => off(type, fn);
+  const created = new Set<(payload: EventMap[K]) => void>();
+  // cast once at the write site to avoid the union-to-intersection problem
+  (listeners as any)[key] = created;
+  return created;
 }
-export function off<K extends keyof Events>(type: K, fn: Handler<Events[K]>) {
-  listeners[type]?.delete(fn);
+
+// 4) Subscribe (returns unsubscribe)
+export function on<K extends keyof EventMap>(
+  event: K,
+  handler: (payload: EventMap[K]) => void
+) {
+  ensureSet(event).add(handler);
+  return () => {
+    ensureSet(event).delete(handler);
+  };
 }
-export function emit<K extends keyof Events>(type: K, payload: Events[K]) {
-  listeners[type]?.forEach(fn => fn(payload));
+
+// 5) Emit
+export function emit<K extends keyof EventMap>(event: K, payload: EventMap[K]) {
+  (listeners[event] as Set<(p: EventMap[K]) => void> | undefined)
+    ?.forEach(fn => fn(payload));
 }

@@ -115,19 +115,7 @@ export default function HomeScreen() {
     setSelectedSubjectId((prev) => prev ?? (id ?? null));
   }, []);
 
-  useEffect(() => {
-  (async () => {
-    // only if we still don't have it
-    if (!selfSubjectId) {
-      const id = await getSelfSubjectIdCached({ force: true } as any);
-      if (id) {
-        setSelfSubjectId(id);
-        setSelectedSubjectId(prev => prev ?? id);
-      }
-    }
-  })();
-}, [selfSubjectId]);
-
+  
 
   useEffect(() => { loadSelfAndSelect(); }, [loadSelfAndSelect]);
 
@@ -196,13 +184,24 @@ useEffect(() => {
     }
   }, []);
 
-  useEffect(() => { loadDependents(false); }, [loadDependents]);
+  useEffect(() => { loadDependents(true); }, [loadDependents]);
 
   const onRefreshDeps = useCallback(async () => {
     setRefreshingDeps(true);
     await loadDependents(true);
     setRefreshingDeps(false);
   }, [loadDependents]);
+
+useFocusEffect(
+  useCallback(() => {
+    let cancelled = false;
+    (async () => {
+      if (cancelled) return;
+      await loadDependents(true); // ← force = true to bypass MEMO
+    })();
+    return () => { cancelled = true; };
+  }, [loadDependents])
+);
 
   const chips: Chip[] = useMemo(() => {
     const selfChip: Chip = {
@@ -350,6 +349,23 @@ useEffect(() => {
     }
   }, [lang, selectedSubjectId, selfSubjectId]);
 
+  useEffect(() => {
+  // when dependents change anywhere, reload here
+  const unsub = on('dependents:changed', async ({ deleted }: { deleted?: string[] }) => {
+    // force-refresh cache and UI
+    await loadDependents(true);
+
+    // if current selection is gone -> fallback to self
+    if (deleted?.length && selectedSubjectId && deleted.includes(selectedSubjectId)) {
+      const sid = selfSubjectId ?? null;
+      setSelectedSubjectId(sid);
+      await saveSelectedSubjectId(sid); // persist fallback
+      await loadReminders(sid ?? undefined);
+    }
+  });
+  return unsub;
+}, [selectedSubjectId, selfSubjectId, loadDependents, loadReminders]);
+
   // أول تحميل بعد تحديد selfSubjectId
   useEffect(() => {
     if (selfSubjectId && selectedSubjectId) { loadReminders(); }
@@ -438,6 +454,7 @@ const onSelectChip = useCallback(async (chip: Chip) => {
             contentContainerStyle={{ paddingHorizontal: 16 }}
             ItemSeparatorComponent={() => <View style={{ width: 14 }} />}
             refreshControl={<RefreshControl refreshing={refreshingDeps} onRefresh={onRefreshDeps} />}
+            extraData={selectedSubjectId}   // ← add this line
             ListEmptyComponent={
               <Text style={{ paddingHorizontal: 16, color: "#6C737F" }}>
                 {lang === "ar" ? "لا يوجد تابعون بعد" : "No dependents yet"}

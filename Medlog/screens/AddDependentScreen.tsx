@@ -13,6 +13,8 @@ import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useDependents } from "../contexts/DependentsContext";
 import TopBar from "../components/TopBar";
+import { setDependentsCache, clearDependentsCache } from '../services/dependentsCache';
+import { emit } from '../services/events';
 
 import {
   linkDependentByCode,
@@ -58,6 +60,12 @@ export default function AddDependentScreen() {
         code: patientCode.trim(),
         relation: relationCanon,
       });
+
+      // invalidate cache so next read is fresh
+clearDependentsCache(); // or setDependentsCache(null)
+// let listeners refresh
+emit('dependents:changed', {});
+// navigate back etc.
 
       const item = {
         id: payload.subjectId,

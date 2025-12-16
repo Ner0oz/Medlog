@@ -1,5 +1,5 @@
 // screens/AccountScreen.tsx
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, Dimensions, ScrollView,
   TouchableOpacity, Image, Switch, I18nManager, Alert, Vibration, Share, Modal, ActivityIndicator
@@ -23,6 +23,7 @@ import { getDependentsCached } from '../services/dependentsCache';
 import { getCachedMetrics, hydrateMetrics } from '../services/metricsCache';
 import { getSelectedSubjectId } from '../services/subjectSelection';
 import { emit } from '../services/events';
+import { on } from '../services/events';
 
 const AVATAR = require("../assets/images/avatar.png");
 
@@ -306,6 +307,22 @@ useEffect(() => {
   return () => { cancelled = true; };
 }, []);
 
+const refreshDepCount = useCallback(async (force = false) => {
+  try {
+    const rows = await getDependentsCached(force);
+    setDepCount(rows.length);
+  } catch { setDepCount(0); }
+}, []);
+
+// on mount + focus
+useEffect(() => { refreshDepCount(false); }, [refreshDepCount]);
+useFocusEffect(React.useCallback(() => { refreshDepCount(true); }, [refreshDepCount]));
+
+// on dependents change event
+useEffect(() => {
+  const unsub = on('dependents:changed', async () => { await refreshDepCount(true); });
+  return unsub;
+}, [refreshDepCount]);
 
   function confirmLogout() {
   Alert.alert(
