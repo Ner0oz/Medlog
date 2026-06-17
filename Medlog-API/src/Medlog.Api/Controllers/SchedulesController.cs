@@ -180,6 +180,11 @@ public sealed class SchedulesController : ControllerBase
             catch { tz = TimeZoneInfo.Utc; }
 
             var local = TimeZoneInfo.ConvertTime(d.PlannedAt, tz);
+
+            // Exclude doses that fall on a different local calendar day
+            // (can happen at timezone boundaries after the expanded UTC window).
+            if (DateOnly.FromDateTime(local.DateTime) != body.Date) continue;
+
             result.Add(new ReminderViewDto(
                 DoseId: d.Id,
                 ScheduleItemId: d.ScheduleItemId,

@@ -40,25 +40,28 @@ export async function scheduleLocalNotificationAt(
 ): Promise<string | null> {
   const allowed = await ensureNotificationPermissions();
   if (!allowed) {
-    // المستخدم رافض الإشعارات
+    console.warn("[Notifications] Permission not granted — skipping schedule.");
     return null;
   }
 
-  // نلفّ استدعاء expo بـ any عشان نرتاح من تعارض الأنواع
-  const notificationsAny = Notifications as any;
-
-  const id: string = await notificationsAny.scheduleNotificationAsync({
-    content: {
-      title,
-      body,
-      // على iOS نفعّل الصوت الافتراضي، أندرويد يتجاهل هذا الحقل لو مو مدعوم
-      sound: Platform.OS === "ios" ? "default" : undefined,
-    },
-    // expo فعلياً يدعم تمرير Date مباشرة، حتى لو التايب-سكريبت زعلان
-    trigger: when,
-  });
-
-  return id;
+  try {
+    const id: string = await Notifications.scheduleNotificationAsync({
+      content: {
+        title,
+        body,
+        sound: Platform.OS === "ios" ? "default" : undefined,
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: when,
+      },
+    });
+    console.log(`[Notifications] Scheduled "${title}" at ${when.toISOString()} → id=${id}`);
+    return id;
+  } catch (err) {
+    console.error("[Notifications] scheduleNotificationAsync failed:", err);
+    return null;
+  }
 }
 
 /**

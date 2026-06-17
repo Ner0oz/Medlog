@@ -22,10 +22,10 @@ export default function BottomNav() {
   const router = useRouter();
   const pathname = usePathname();
 
-  const isHome     = pathname === '/home' || pathname.startsWith('/home/');
+  const isHome = pathname === '/home' || pathname.startsWith('/home/');
   const isServices = pathname === '/services' || pathname.startsWith('/services/');
-  const isDrugInt  = pathname === '/drug-interaction' || pathname.startsWith('/drug-interaction/');
-  const isAccount  = pathname === '/account' || pathname.startsWith('/account/');
+  const isDrugInt = pathname === '/drug-interaction' || pathname.startsWith('/drug-interaction/');
+  const isAccount = pathname === '/account' || pathname.startsWith('/account/');
 
   const go = (href) => {
     if (pathname !== href) router.push(href);
@@ -36,7 +36,7 @@ export default function BottomNav() {
       <View style={styles.bottomNav}>
         <NavItem
           label="الرئيسية"
-          icon={<Ionicons name="home-outline" size={22} />}
+          icon={<Ionicons name="chatbubble-ellipses-outline" size={22} />}
           active={isHome}
           onPress={() => go('/home')}
         />
@@ -64,25 +64,25 @@ export default function BottomNav() {
 }
 
 const styles = StyleSheet.create({
-safe: {
-  position: 'absolute',
-  left: 0, right: 0, bottom: 0,    // ✅ لا تستخدم -18
-  backgroundColor: '#FFFFFF',
-  zIndex: 9999,
-  elevation: 120,
-  // borderTopWidth: 11,
-  // borderTopColor: '#E5E7EB',
-},
-bottomNav: {
-  height: 48,                      // ✅ يطابق BAR_H
-  flexDirection: 'row-reverse',
-  alignItems: 'center',
-  justifyContent: 'space-around',
-  paddingHorizontal: 12,
-  paddingBottom: -9,
-  paddingTop: 11,
-  backgroundColor: '#FFFFFF',
-},
+  safe: {
+    position: 'absolute',
+    left: 0, right: 0, bottom: 0,    // ✅ لا تستخدم -18
+    backgroundColor: '#FFFFFF',
+    zIndex: 9999,
+    elevation: 120,
+    // borderTopWidth: 11,
+    // borderTopColor: '#E5E7EB',
+  },
+  bottomNav: {
+    height: 48,                      // ✅ يطابق BAR_H
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingHorizontal: 12,
+    paddingBottom: -9,
+    paddingTop: 11,
+    backgroundColor: '#FFFFFF',
+  },
   navItem: { alignItems: 'center', justifyContent: 'center', flex: 1 },
   navIcon: { marginBottom: 4 },
   navLabel: { fontSize: 12, color: '#9CA3AF' },

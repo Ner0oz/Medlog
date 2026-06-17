@@ -43,6 +43,7 @@ import { getDependentsCached } from "../services/dependentsCache";
 import {
   getReminders,
   type RemindersResponse,
+  type ReminderItem,
 } from "../services/subjects";
 import { getSelfSubjectIdCached } from "../services/selfSubjectIdCache";
 import { updateDoseStatus } from "../services/schedules";
@@ -115,43 +116,43 @@ export default function HomeScreen() {
     setSelectedSubjectId((prev) => prev ?? (id ?? null));
   }, []);
 
-  
+
 
   useEffect(() => { loadSelfAndSelect(); }, [loadSelfAndSelect]);
 
   useEffect(() => {
-  if (!selfSubjectId) return;
-  const unsub = on('avatar:changed', async ({ subjectId }) => {
-    if (subjectId !== selfSubjectId) return;
-    const uri = await cacheAvatarFromApi(selfSubjectId, { force: true }); // force re-fetch
-    setSelfFileUri(uri ?? null);
-  });
-  return unsub;
-}, [selfSubjectId]);
+    if (!selfSubjectId) return;
+    const unsub = on('avatar:changed', async ({ subjectId }) => {
+      if (subjectId !== selfSubjectId) return;
+      const uri = await cacheAvatarFromApi(selfSubjectId, { force: true }); // force re-fetch
+      setSelfFileUri(uri ?? null);
+    });
+    return unsub;
+  }, [selfSubjectId]);
 
-// Optional: also force-refresh when screen gains focus
-useFocusEffect(
-  useCallback(() => {
-    let cancelled = false;
+  // Optional: also force-refresh when screen gains focus
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      (async () => {
+        if (!selfSubjectId) return;
+        const uri = await cacheAvatarFromApi(selfSubjectId, { force: true });
+        if (!cancelled) setSelfFileUri(uri ?? null);
+      })();
+      return () => { cancelled = true; };
+    }, [selfSubjectId])
+  );
+
+  // Also refresh self avatar whenever selfSubjectId changes (not only on focus)
+  useEffect(() => {
+    let canceled = false;
     (async () => {
       if (!selfSubjectId) return;
-      const uri = await cacheAvatarFromApi(selfSubjectId, { force: true });
-      if (!cancelled) setSelfFileUri(uri ?? null);
+      const uri = await cacheAvatarFromApi(selfSubjectId);
+      if (!canceled) setSelfFileUri(uri ?? null);
     })();
-    return () => { cancelled = true; };
-  }, [selfSubjectId])
-);
-
-// Also refresh self avatar whenever selfSubjectId changes (not only on focus)
-useEffect(() => {
-  let canceled = false;
-  (async () => {
-    if (!selfSubjectId) return;
-    const uri = await cacheAvatarFromApi(selfSubjectId);
-    if (!canceled) setSelfFileUri(uri ?? null);
-  })();
-  return () => { canceled = true; };
-}, [selfSubjectId]);
+    return () => { canceled = true; };
+  }, [selfSubjectId]);
 
   // Always convert self avatar to a *local file* (stable, non-expiring)
   useEffect(() => {
@@ -192,16 +193,16 @@ useEffect(() => {
     setRefreshingDeps(false);
   }, [loadDependents]);
 
-useFocusEffect(
-  useCallback(() => {
-    let cancelled = false;
-    (async () => {
-      if (cancelled) return;
-      await loadDependents(true); // ← force = true to bypass MEMO
-    })();
-    return () => { cancelled = true; };
-  }, [loadDependents])
-);
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      (async () => {
+        if (cancelled) return;
+        await loadDependents(true); // ← force = true to bypass MEMO
+      })();
+      return () => { cancelled = true; };
+    }, [loadDependents])
+  );
 
   const chips: Chip[] = useMemo(() => {
     const selfChip: Chip = {
@@ -271,8 +272,8 @@ useFocusEffect(
       h = h % 12; if (h === 0) h = 12;
       const toAr = (s: string) =>
         s.replace(/0/g, "٠").replace(/1/g, "١").replace(/2/g, "٢").replace(/3/g, "٣")
-         .replace(/4/g, "٤").replace(/5/g, "٥").replace(/6/g, "٦").replace(/7/g, "٧")
-         .replace(/8/g, "٨").replace(/9/g, "٩");
+          .replace(/4/g, "٤").replace(/5/g, "٥").replace(/6/g, "٦").replace(/7/g, "٧")
+          .replace(/8/g, "٨").replace(/9/g, "٩");
       return `${toAr(String(h))}:${toAr(min)} ${ap}`;
     }
     return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true }).format(date);
@@ -287,6 +288,14 @@ useFocusEffect(
     return PILL;
   };
 
+  /** Returns "YYYY-MM-DD" for today + offsetDays */
+  const offsetYmd = (offsetDays: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+
   /** تحميل التذكيرات (للـ subjectId المحدد) + إعادة جدولة الإشعارات */
   const loadReminders = useCallback(async (explicitSubjectId?: string) => {
     setLoadingReminders(true);
@@ -299,35 +308,46 @@ useFocusEffect(
         return;
       }
 
+      // Fetch today for display
       const resp: RemindersResponse = await getReminders({ subjectId: sid, date: todayYmd() });
 
-      const mapped: ReminderUI[] = (resp.reminders || []).map((r) => {
+      const mapReminder = (r: ReminderItem): ReminderUI => {
         const title = r.medication?.name || (lang === "ar" ? "دواء" : "Medication");
         const sub = r.medication?.dosage?.trim()
           ? r.medication.dosage.trim()
           : r.medication?.instructions?.trim() ?? "";
-        const at = parsePlannedDate(r.plannedAtLocal, r.plannedAtUtc);
-
         return {
           id: r.doseId,
           title,
           subtitle: sub,
           icon: chooseIcon(title, sub),
           time: formatToLocaleTime(r.plannedAtLocal || r.plannedAtUtc),
-          at,
+          at: parsePlannedDate(r.plannedAtLocal, r.plannedAtUtc),
           status: r.status,
         };
-      });
+      };
 
-      setItems(mapped);
+      const todayMapped: ReminderUI[] = (resp.reminders || []).map(mapReminder);
+      setItems(todayMapped);
 
-      // ✨ جدولة إشعارات الجرعات القادمة لهذا الـ subject فقط
+      // Fetch next 6 days in parallel for notification scheduling (7 days total)
       try {
+        const futureResponses = await Promise.all(
+          [1, 2, 3, 4, 5, 6].map(offset =>
+            getReminders({ subjectId: sid, date: offsetYmd(offset) }).catch(() => null)
+          )
+        );
+
+        const allReminders: ReminderUI[] = [
+          ...todayMapped,
+          ...futureResponses.flatMap(r => (r?.reminders || []).map(mapReminder)),
+        ];
+
         await cancelAllScheduledNotifications();
         const now = new Date();
 
-        await Promise.all(
-          mapped
+        const scheduled = await Promise.all(
+          allReminders
             .filter(m => m.at && m.status !== "taken" && m.at.getTime() > now.getTime())
             .map(m =>
               scheduleLocalNotificationAt(
@@ -337,41 +357,42 @@ useFocusEffect(
               )
             )
         );
+        console.log(`[Reminders] Scheduled ${scheduled.filter(Boolean).length} notifications over 7 days.`);
       } catch (e) {
-        console.warn("Failed to schedule notifications:", e);
+        console.warn("[Reminders] Failed to schedule notifications:", e);
       }
     } catch (e: any) {
       console.warn("Failed to load reminders:", e?.message || e);
       Alert.alert(lang === "ar" ? "خطأ" : "Error",
-                  lang === "ar" ? "تعذر تحميل تذكيرات اليوم." : "Failed to load today's reminders.");
+        lang === "ar" ? "تعذر تحميل تذكيرات اليوم." : "Failed to load today's reminders.");
     } finally {
       setLoadingReminders(false);
     }
   }, [lang, selectedSubjectId, selfSubjectId]);
 
   useEffect(() => {
-  // when dependents change anywhere, reload here
-  const unsub = on('dependents:changed', async ({ deleted }: { deleted?: string[] }) => {
-    // force-refresh cache and UI
-    await loadDependents(true);
+    // when dependents change anywhere, reload here
+    const unsub = on('dependents:changed', async ({ deleted }: { deleted?: string[] }) => {
+      // force-refresh cache and UI
+      await loadDependents(true);
 
-    // if current selection is gone -> fallback to self
-    if (deleted?.length && selectedSubjectId && deleted.includes(selectedSubjectId)) {
-      const sid = selfSubjectId ?? null;
-      setSelectedSubjectId(sid);
-      await saveSelectedSubjectId(sid); // persist fallback
-      await loadReminders(sid ?? undefined);
-    }
-  });
-  return unsub;
-}, [selectedSubjectId, selfSubjectId, loadDependents, loadReminders]);
+      // if current selection is gone -> fallback to self
+      if (deleted?.length && selectedSubjectId && deleted.includes(selectedSubjectId)) {
+        const sid = selfSubjectId ?? null;
+        setSelectedSubjectId(sid);
+        await saveSelectedSubjectId(sid); // persist fallback
+        await loadReminders(sid ?? undefined);
+      }
+    });
+    return unsub;
+  }, [selectedSubjectId, selfSubjectId, loadDependents, loadReminders]);
 
   // أول تحميل بعد تحديد selfSubjectId
   useEffect(() => {
     if (selfSubjectId && selectedSubjectId) { loadReminders(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selfSubjectId, selectedSubjectId]);
-const isArabicName = (text: string | any[]) => /[\u0600-\u06FF]/.test(String(text));
+  const isArabicName = (text: string | any[]) => /[\u0600-\u06FF]/.test(String(text));
   const handleTaken = async (r: ReminderUI) => {
     if (r.status === "taken") return;
     try {
@@ -381,7 +402,7 @@ const isArabicName = (text: string | any[]) => /[\u0600-\u06FF]/.test(String(tex
     } catch (e: any) {
       console.warn("Failed to mark taken:", e?.message || e);
       Alert.alert(lang === "ar" ? "خطأ" : "Error",
-                  lang === "ar" ? "تعذر تحديث حالة الجرعة." : "Failed to update dose status.");
+        lang === "ar" ? "تعذر تحديث حالة الجرعة." : "Failed to update dose status.");
     }
   };
 
@@ -397,28 +418,28 @@ const isArabicName = (text: string | any[]) => /[\u0600-\u06FF]/.test(String(tex
     return lang === "ar" ? "ضيف" : "Guest";
   }, [user, lang]);
 
-// At mount, restore the saved selection (fallback to self)
-useEffect(() => {
-  (async () => {
-    const saved = await getSelectedSubjectId();
-    if (saved) setSelectedSubjectId(saved);
-  })();
-}, []);
+  // At mount, restore the saved selection (fallback to self)
+  useEffect(() => {
+    (async () => {
+      const saved = await getSelectedSubjectId();
+      if (saved) setSelectedSubjectId(saved);
+    })();
+  }, []);
 
-// When user chooses a chip:
-const onSelectChip = useCallback(async (chip: Chip) => {
-  if (!chip.subjectId) return;
-  setSelectedSubjectId(chip.subjectId);
-  await saveSelectedSubjectId(chip.subjectId);        // <— persist
-  await loadReminders(chip.subjectId);
-}, [loadReminders]);
+  // When user chooses a chip:
+  const onSelectChip = useCallback(async (chip: Chip) => {
+    if (!chip.subjectId) return;
+    setSelectedSubjectId(chip.subjectId);
+    await saveSelectedSubjectId(chip.subjectId);        // <— persist
+    await loadReminders(chip.subjectId);
+  }, [loadReminders]);
 
-   const [avatarVer, setAvatarVer] = useState(0);
-   useEffect(() => { if (selfFileUri) setAvatarVer(v => v + 1); }, [selfFileUri]);
+  const [avatarVer, setAvatarVer] = useState(0);
+  useEffect(() => { if (selfFileUri) setAvatarVer(v => v + 1); }, [selfFileUri]);
 
-   
+
   return (
-    
+
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
         {Platform.OS === "android" ? <View style={{ height: StatusBar.currentHeight }} /> : null}
@@ -431,14 +452,14 @@ const onSelectChip = useCallback(async (chip: Chip) => {
               key={(selfFileUri ?? 'placeholder') + ''}  // force re-mount when ready
               source={selfFileUri ? { uri: selfFileUri } : AVATAR}
               style={styles.profileImage}
-              onError={() => {}}
+              onError={() => { }}
             />
-<View style={{ marginStart: isRTL ? 0 : 10, marginEnd: isRTL ? 10 : 0 }}>
-  <Text style={styles.welcomeText}>
-    {isArabicName(displayName) ? "مرحبا" : "Welcome"} {displayName}
-  </Text>
-  <Text style={styles.dateText}>{formattedDate}</Text>
-</View>
+            <View style={{ marginStart: isRTL ? 0 : 10, marginEnd: isRTL ? 10 : 0 }}>
+              <Text style={styles.welcomeText}>
+                {isArabicName(displayName) ? "مرحبا" : "Welcome"} {displayName}
+              </Text>
+              <Text style={styles.dateText}>{formattedDate}</Text>
+            </View>
 
           </View>
         </ImageBackground>
@@ -469,7 +490,7 @@ const onSelectChip = useCallback(async (chip: Chip) => {
                       <Image
                         source={item.localUri ? { uri: item.localUri } : AVATAR}
                         style={styles.familyAvatar}
-                        onError={() => {}}
+                        onError={() => { }}
                       />
                     </View>
                     <Text style={styles.familyName} numberOfLines={1}>{item.name}</Text>

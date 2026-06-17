@@ -125,8 +125,11 @@ public sealed class ScheduleService
         DateOnly to,
         CancellationToken ct)
     {
-        var fromTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-        var toTs   = new DateTimeOffset(to.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
+        // Expand by 14 h each side so doses in any timezone (UTC-12 → UTC+14)
+        // are captured even when the local date differs from the UTC date.
+        // GetReminders filters by converted local date after this query.
+        var fromTs = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero).AddHours(-14);
+        var toTs   = new DateTimeOffset(to.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero).AddHours(14);
 
         return await _db.Doses.AsNoTracking()
             .Where(d => d.SubjectId == subjectId &&
