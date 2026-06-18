@@ -18,7 +18,7 @@ const BASE_URL = LOCAL_BASE ?? DEFAULT_DEV;
 export const api = axios.create({
   baseURL: `${BASE_URL}/api/v1`,
   timeout: 15000,
-  headers: { "Content-Type": "application/json", Accept: "application/json" },
+  headers: { "Content-Type": "application/json", Accept: "application/json", "ngrok-skip-browser-warning": "true" },
 });
 
 // Endpoints that should NOT carry Authorization (avoid CORS preflight)

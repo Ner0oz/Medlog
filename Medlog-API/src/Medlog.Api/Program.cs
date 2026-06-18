@@ -29,6 +29,7 @@ builder.Logging.SetMinimumLevel(LogLevel.Information);
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Information);
 
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
+builder.Configuration.AddJsonFile("appsettings.api.local.json", optional: true, reloadOnChange: true);
 
 // ── MVC / JSON ────────────────────────────────────────────────────────────────
 Console.WriteLine("▶ 1. Add controllers + JSON options");
