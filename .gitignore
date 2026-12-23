@@ -69,3 +69,7 @@ src/services/api.local.js
 app-example
 
 
+
+# Any local settings file, in any letter case. Real secrets go in dotnet user-secrets.
+[Aa]pp[Ss]ettings.[Ll]ocal.json
+[Aa]pp[Ss]ettings.*.[Ll]ocal.json
