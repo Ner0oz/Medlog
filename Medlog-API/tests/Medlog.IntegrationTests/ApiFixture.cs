@@ -15,6 +15,7 @@ namespace Medlog.IntegrationTests;
 public sealed class ApiFixture : IAsyncLifetime
 {
     public const string DemoPassword = "demo-password-for-tests";
+    public const string MawidKey = "test-only-key-shared-with-mawid-0123456789";
 
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
 
@@ -33,6 +34,7 @@ public sealed class ApiFixture : IAsyncLifetime
             builder.UseEnvironment("Testing");
             builder.UseSetting("ConnectionStrings:Default", _postgres.GetConnectionString());
             builder.UseSetting("Jwt:Key", jwtKey);
+            builder.UseSetting("Mawid:SigningKey", MawidKey);
             builder.UseSetting("Database:MigrateOnStart", "true");
             builder.UseSetting("Demo:Seed", "true");
             builder.UseSetting("Demo:Password", DemoPassword);

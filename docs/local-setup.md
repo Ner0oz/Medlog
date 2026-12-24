@@ -37,6 +37,8 @@ An `appsettings.Local.json` file wins over these, so move it away first if it po
 | `Jwt:Key` | Required, at least 32 characters. The API does not start without it. |
 | `Database:MigrateOnStart` | Creates or updates the tables on start. Off by default. |
 | `Demo:Seed`, `Demo:Password` | Adds the demo accounts and sample interactions. Off by default. |
+| `Mawid:SigningKey` | Turns on the link with Mawid. At least 32 characters, the same as Mawid's `MedLog:SigningKey`, and different from `Jwt:Key`. |
+| `Demo:MawidPatientId` | Gives the demo patient's record to Mawid's demo patient. |
 | `Supabase:Url`, `Supabase:ServiceKey` | Only for profile pictures. Without them, picture uploads return 503. |
 
 ## The old Supabase database
@@ -48,6 +50,16 @@ The tables in the old Supabase project were made by hand, so **do not turn on `D
 ## Who can see what
 
 Every endpoint needs a signed-in user, except sign-up, login and the interaction checker, which only receives drug names. A person's record can be read by anyone linked to it, and changed only by those with the `editor` or `owner` role.
+
+## Working with Mawid
+
+[Mawid](https://github.com/Ner0oz/mawid-api) is the clinic appointment system. Its `docker-compose.medlog.yml` starts both together.
+
+- **Patients** sign in to Mawid and get a 15-minute pass that opens their own MedLog record. The first visit creates it. A Mawid account is never matched to an existing MedLog account by email, because Mawid does not verify emails.
+- **Doctors** never connect to MedLog. Mawid checks the appointment and the patient's consent, then calls `/api/v1/clinic` with a pass that lasts one minute and names one patient.
+- **Prescriptions** are checked against the patient's current medicines. If one may clash, or is missing from the interaction data, nothing is saved until the doctor accepts the warning.
+
+A course gets doses until its last day, up to 90 days. Ongoing medicines get doses for the next 14 days.
 
 ## Tests
 

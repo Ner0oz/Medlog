@@ -1,5 +1,6 @@
 using Medlog.Application.Auth.Commands;
 using Medlog.Application.Auth.DTOs;
+using Medlog.Application.Common;
 using Medlog.Domain.Entities;
 using Medlog.Domain.Enums;
 using Medlog.Infrastructure.Persistence;
@@ -15,7 +16,9 @@ public static class DemoData
     public const string PatientEmail = "patient@medlog.example";
     public const string RelativeEmail = "relative@medlog.example";
 
-    public static async Task SeedAsync(IServiceProvider services, string password, CancellationToken ct = default)
+    /// <param name="mawidPatientId">The demo patient in Mawid, so both systems show the same person.</param>
+    public static async Task SeedAsync(
+        IServiceProvider services, string password, Guid? mawidPatientId, CancellationToken ct = default)
     {
         var db = services.GetRequiredService<MedlogDbContext>();
         await db.Database.ExecuteSqlRawAsync(SampleInteractionsSql, ct);
@@ -40,7 +43,10 @@ public static class DemoData
             SubjectId = subjectId, HeightCm = 162, WeightKg = 74, HasDiabetes = true, HasHighBp = true,
         });
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (mawidPatientId is { } mawidId)
+            (await db.Users.SingleAsync(u => u.Id == patient.User.Id, ct)).LinkToMawid(mawidId);
+
+        var today = Riyadh.Today;
         await schedules.QuickCreateAsync(subjectId, "Asia/Riyadh", "Metformin", "500 mg", "With food",
             ["08:00", "20:00"], [], today, null, ct);
         await schedules.QuickCreateAsync(subjectId, "Asia/Riyadh", "Warfarin", "5 mg", "Same time every day",

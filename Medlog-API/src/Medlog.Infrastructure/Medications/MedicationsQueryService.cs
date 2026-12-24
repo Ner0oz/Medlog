@@ -15,7 +15,8 @@ public sealed class MedicationsQueryService
         string Dosage,
         DateOnly? StartDate,
         DateOnly? EndDate,
-        bool Active
+        bool Active,
+        string? PrescribedBy
     );
 
     public async Task<(IReadOnlyList<MedicationRow> Current, IReadOnlyList<MedicationRow> Completed)>
@@ -34,7 +35,8 @@ public sealed class MedicationsQueryService
                 m.Dosage,
                 si.StartDate,
                 si.EndDate,
-                s.Active
+                s.Active,
+                m.PrescribedBy
             );
 
         var list = await q.ToListAsync(ct);

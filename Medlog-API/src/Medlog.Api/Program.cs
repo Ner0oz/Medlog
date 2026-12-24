@@ -1,13 +1,9 @@
 // src/Medlog.Api/Program.cs
-using System.Text;
 using System.Text.Json.Serialization;
 using FluentValidation;
 using FluentValidation.AspNetCore;
 using MediatR;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Logging;
-using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Microsoft.AspNetCore.HttpOverrides;
 using Medlog.Api;
@@ -109,26 +105,7 @@ builder.Services.AddScoped<Medlog.Domain.Abstractions.Services.ICurrentUser, Med
 
 // ── Auth (JWT) ────────────────────────────────────────────────────────────────
 Console.WriteLine("▶ 5. Configure JWT AuthN");
-// Never fall back to a key that is written in the code: anyone could sign in as any user with it.
-var key = Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"] ?? "");
-if (key.Length < 32)
-    throw new InvalidOperationException("Set Jwt:Key to a secret of at least 32 characters.");
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(o =>
-    {
-        o.TokenValidationParameters = new()
-        {
-            ValidateIssuer = false,
-            ValidateAudience = false,
-            ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(key),
-            ClockSkew = TimeSpan.FromMinutes(2)
-        };
-    });
-
-// Every endpoint needs a signed-in user unless it says [AllowAnonymous].
-builder.Services.AddAuthorizationBuilder()
-    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+builder.AddSignIn();
 
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 
