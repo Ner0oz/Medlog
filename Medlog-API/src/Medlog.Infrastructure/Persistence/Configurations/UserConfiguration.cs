@@ -22,5 +22,6 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         // Optional but recommended: unique index on Email
         b.HasIndex(x => x.Email).IsUnique();
         b.HasIndex(x => x.MawidUserId).IsUnique();
+        b.HasIndex(x => x.DemoExpiresAt).HasFilter("demo_expires_at IS NOT NULL");
     }
 }

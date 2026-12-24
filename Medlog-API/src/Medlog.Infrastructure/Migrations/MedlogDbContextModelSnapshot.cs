@@ -352,6 +352,10 @@ namespace Medlog.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateTimeOffset?>("DemoExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("demo_expires_at");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -370,6 +374,10 @@ namespace Medlog.Infrastructure.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_users");
+
+                    b.HasIndex("DemoExpiresAt")
+                        .HasDatabaseName("ix_users_demo_expires_at")
+                        .HasFilter("demo_expires_at IS NOT NULL");
 
                     b.HasIndex("Email")
                         .IsUnique()

@@ -106,6 +106,7 @@ builder.Services.AddScoped<Medlog.Domain.Abstractions.Services.ICurrentUser, Med
 // ── Auth (JWT) ────────────────────────────────────────────────────────────────
 Console.WriteLine("▶ 5. Configure JWT AuthN");
 builder.AddSignIn();
+builder.Services.AddHostedService<HourlyJob>();
 
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 

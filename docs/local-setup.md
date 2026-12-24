@@ -59,7 +59,9 @@ Every endpoint needs a signed-in user, except sign-up, login and the interaction
 - **Doctors** never connect to MedLog. Mawid checks the appointment and the patient's consent, then calls `/api/v1/clinic` with a pass that lasts one minute and names one patient.
 - **Prescriptions** are checked against the patient's current medicines. If one may clash, or is missing from the interaction data, nothing is saved until the doctor accepts the warning.
 
-A course gets doses until its last day, up to 90 days. Ongoing medicines get doses for the next 14 days.
+- **Demo visitors** from Mawid's website start with sample data. Their account and data are deleted when the demo ends.
+
+A course gets doses until its last day, up to 90 days. Ongoing medicines get doses for the next 14 days, and an hourly job keeps adding more.
 
 ## Tests
 
