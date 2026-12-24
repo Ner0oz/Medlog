@@ -1,15 +1,26 @@
+using Medlog.Domain.Abstractions.Services;
 using Medlog.Infrastructure.Medications;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Medlog.Api.Controllers;
 
 [ApiController]
 [Route("api/v1")]
+[Authorize]
 [Produces("application/json")]
 public sealed class MedicationsController : ControllerBase
 {
     private readonly MedicationsQueryService _svc;
-    public MedicationsController(MedicationsQueryService svc) => _svc = svc;
+    private readonly ISubjectAccessService _access;
+    private readonly ICurrentUser _current;
+
+    public MedicationsController(MedicationsQueryService svc, ISubjectAccessService access, ICurrentUser current)
+    {
+        _svc = svc;
+        _access = access;
+        _current = current;
+    }
 
     // ===================== DTOs =====================
 
@@ -47,6 +58,8 @@ public sealed class MedicationsController : ControllerBase
         [FromBody] GetBySubjectRequest body,
         CancellationToken ct)
     {
+        if (!await _access.CanViewAsync(body.SubjectId, _current.UserId, ct)) return Forbid();
+
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var (cur, comp) = await _svc.GetSummaryAsync(body.SubjectId, today, ct);
 
@@ -73,6 +86,8 @@ public sealed class MedicationsController : ControllerBase
         [FromBody] GetMedicationsRequest body,
         CancellationToken ct)
     {
+        if (!await _access.CanViewAsync(body.SubjectId, _current.UserId, ct)) return Forbid();
+
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var (cur, comp) = await _svc.GetSummaryAsync(body.SubjectId, today, ct);
 

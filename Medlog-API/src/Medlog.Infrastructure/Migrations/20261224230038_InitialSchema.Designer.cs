@@ -12,15 +12,15 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Medlog.Infrastructure.Migrations
 {
     [DbContext(typeof(MedlogDbContext))]
-    [Migration("20251006203134_RemoveMedicationIdFromSchedule")]
-    partial class RemoveMedicationIdFromSchedule
+    [Migration("20261224230038_InitialSchema")]
+    partial class InitialSchema
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.9")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -48,14 +48,10 @@ namespace Medlog.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("schedule_item_id");
 
-                    b.Property<Guid?>("ScheduleItemId1")
-                        .HasColumnType("uuid")
-                        .HasColumnName("schedule_item_id1");
-
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
+                        .HasColumnType("text")
                         .HasColumnName("status");
 
                     b.Property<Guid>("SubjectId")
@@ -72,8 +68,8 @@ namespace Medlog.Infrastructure.Migrations
                     b.HasIndex("ScheduleItemId")
                         .HasDatabaseName("ix_doses_schedule_item_id");
 
-                    b.HasIndex("ScheduleItemId1")
-                        .HasDatabaseName("ix_doses_schedule_item_id1");
+                    b.HasIndex("SubjectId", "PlannedAt")
+                        .HasDatabaseName("ix_doses_subject_id_planned_at");
 
                     b.ToTable("doses", "public");
                 });
@@ -113,6 +109,9 @@ namespace Medlog.Infrastructure.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_medications");
+
+                    b.HasIndex("SubjectId")
+                        .HasDatabaseName("ix_medications_subject_id");
 
                     b.ToTable("medications", "public");
                 });
@@ -187,10 +186,6 @@ namespace Medlog.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("medication_id");
 
-                    b.Property<Guid?>("MedicationId1")
-                        .HasColumnType("uuid")
-                        .HasColumnName("medication_id1");
-
                     b.Property<string>("RuleJson")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -199,10 +194,6 @@ namespace Medlog.Infrastructure.Migrations
                     b.Property<Guid>("ScheduleId")
                         .HasColumnType("uuid")
                         .HasColumnName("schedule_id");
-
-                    b.Property<Guid?>("ScheduleId1")
-                        .HasColumnType("uuid")
-                        .HasColumnName("schedule_id1");
 
                     b.Property<DateOnly?>("StartDate")
                         .HasColumnType("date")
@@ -218,14 +209,8 @@ namespace Medlog.Infrastructure.Migrations
                     b.HasIndex("MedicationId")
                         .HasDatabaseName("ix_schedule_items_medication_id");
 
-                    b.HasIndex("MedicationId1")
-                        .HasDatabaseName("ix_schedule_items_medication_id1");
-
                     b.HasIndex("ScheduleId")
                         .HasDatabaseName("ix_schedule_items_schedule_id");
-
-                    b.HasIndex("ScheduleId1")
-                        .HasDatabaseName("ix_schedule_items_schedule_id1");
 
                     b.ToTable("schedule_items", "public");
                 });
@@ -258,7 +243,101 @@ namespace Medlog.Infrastructure.Migrations
                         .HasDatabaseName("subject_access_one_self")
                         .HasFilter("relationship = 'self'");
 
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_subject_access_user_id");
+
                     b.ToTable("subject_access", (string)null);
+                });
+
+            modelBuilder.Entity("Medlog.Domain.Entities.SubjectLinkCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<byte[]>("CodeHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("code_hash");
+
+                    b.Property<DateTimeOffset?>("ConsumedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consumed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<byte[]>("Salt")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("salt");
+
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_id");
+
+                    b.Property<int>("UsesCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("uses_count");
+
+                    b.Property<int>("UsesMax")
+                        .HasColumnType("integer")
+                        .HasColumnName("uses_max");
+
+                    b.HasKey("Id")
+                        .HasName("pk_subject_link_codes");
+
+                    b.HasIndex("CodeHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_subject_link_codes_code_hash");
+
+                    b.HasIndex("SubjectId")
+                        .HasDatabaseName("ix_subject_link_codes_subject_id");
+
+                    b.ToTable("subject_link_codes", "public");
+                });
+
+            modelBuilder.Entity("Medlog.Domain.Entities.SubjectMetrics", b =>
+                {
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_id");
+
+                    b.Property<bool>("HasDiabetes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("has_diabetes");
+
+                    b.Property<bool>("HasHighBp")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("has_high_bp");
+
+                    b.Property<decimal?>("HeightCm")
+                        .HasColumnType("numeric")
+                        .HasColumnName("height_cm");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<decimal?>("WeightKg")
+                        .HasColumnType("numeric")
+                        .HasColumnName("weight_kg");
+
+                    b.HasKey("SubjectId")
+                        .HasName("pk_subject_metrics");
+
+                    b.ToTable("subject_metrics", "public");
                 });
 
             modelBuilder.Entity("Medlog.Domain.Entities.User", b =>
@@ -300,81 +379,212 @@ namespace Medlog.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
-                    b.Property<DateTime?>("Dob")
+                    b.Property<string>("AvatarUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("avatar_url");
+
+                    b.Property<DateOnly?>("Dob")
                         .HasColumnType("date")
                         .HasColumnName("dob");
 
                     b.Property<string>("FirstName")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
+                        .HasColumnType("text")
                         .HasColumnName("first_name");
 
                     b.Property<string>("LastName")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
+                        .HasColumnType("text")
                         .HasColumnName("last_name");
 
                     b.Property<string>("Phone")
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)")
+                        .HasColumnType("text")
                         .HasColumnName("phone");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamptz")
+                        .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
                     b.HasKey("UserId")
                         .HasName("pk_user_profiles");
 
-                    b.ToTable("user_profiles", (string)null);
+                    b.ToTable("user_profiles", "public");
+                });
+
+            modelBuilder.Entity("Medlog.Domain.Entities.Vital", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_id");
+
+                    b.Property<string>("Subtype")
+                        .HasColumnType("text")
+                        .HasColumnName("subtype");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("type");
+
+                    b.Property<string>("Unit")
+                        .HasColumnType("text")
+                        .HasColumnName("unit");
+
+                    b.Property<decimal?>("Value1")
+                        .HasColumnType("numeric")
+                        .HasColumnName("value1");
+
+                    b.Property<decimal?>("Value2")
+                        .HasColumnType("numeric")
+                        .HasColumnName("value2");
+
+                    b.Property<decimal?>("Value3")
+                        .HasColumnType("numeric")
+                        .HasColumnName("value3");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vitals");
+
+                    b.HasIndex("SubjectId")
+                        .HasDatabaseName("ix_vitals_subject_id");
+
+                    b.ToTable("vitals", "public");
+                });
+
+            modelBuilder.Entity("Subject", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_user_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_subjects");
+
+                    b.HasIndex("AccountUserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_subjects_account_user_id");
+
+                    b.ToTable("subjects", "public");
                 });
 
             modelBuilder.Entity("Medlog.Domain.Entities.Dose", b =>
                 {
-                    b.HasOne("Medlog.Domain.Entities.ScheduleItem", null)
-                        .WithMany()
+                    b.HasOne("Medlog.Domain.Entities.ScheduleItem", "ScheduleItem")
+                        .WithMany("Doses")
                         .HasForeignKey("ScheduleItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_doses_schedule_items_schedule_item_id");
 
-                    b.HasOne("Medlog.Domain.Entities.ScheduleItem", "ScheduleItem")
-                        .WithMany("Doses")
-                        .HasForeignKey("ScheduleItemId1")
-                        .HasConstraintName("fk_doses_schedule_items_schedule_item_id1");
+                    b.HasOne("Subject", null)
+                        .WithMany()
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_doses_subjects_subject_id");
 
                     b.Navigation("ScheduleItem");
                 });
 
+            modelBuilder.Entity("Medlog.Domain.Entities.Medication", b =>
+                {
+                    b.HasOne("Subject", null)
+                        .WithMany()
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_medications_subjects_subject_id");
+                });
+
+            modelBuilder.Entity("Medlog.Domain.Entities.Schedule", b =>
+                {
+                    b.HasOne("Subject", null)
+                        .WithMany()
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_schedules_subjects_subject_id");
+                });
+
             modelBuilder.Entity("Medlog.Domain.Entities.ScheduleItem", b =>
                 {
-                    b.HasOne("Medlog.Domain.Entities.Medication", null)
-                        .WithMany()
+                    b.HasOne("Medlog.Domain.Entities.Medication", "Medication")
+                        .WithMany("ScheduleItems")
                         .HasForeignKey("MedicationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_schedule_items_medications_medication_id");
 
-                    b.HasOne("Medlog.Domain.Entities.Medication", "Medication")
-                        .WithMany("ScheduleItems")
-                        .HasForeignKey("MedicationId1")
-                        .HasConstraintName("fk_schedule_items_medications_medication_id1");
-
-                    b.HasOne("Medlog.Domain.Entities.Schedule", null)
-                        .WithMany()
+                    b.HasOne("Medlog.Domain.Entities.Schedule", "Schedule")
+                        .WithMany("Items")
                         .HasForeignKey("ScheduleId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_schedule_items_schedules_schedule_id");
 
-                    b.HasOne("Medlog.Domain.Entities.Schedule", "Schedule")
-                        .WithMany("Items")
-                        .HasForeignKey("ScheduleId1")
-                        .HasConstraintName("fk_schedule_items_schedules_schedule_id1");
-
                     b.Navigation("Medication");
 
                     b.Navigation("Schedule");
+                });
+
+            modelBuilder.Entity("Medlog.Domain.Entities.SubjectAccess", b =>
+                {
+                    b.HasOne("Subject", null)
+                        .WithMany()
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_subject_access_subjects_subject_id");
+
+                    b.HasOne("Medlog.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_subject_access_users_user_id");
+                });
+
+            modelBuilder.Entity("Medlog.Domain.Entities.SubjectLinkCode", b =>
+                {
+                    b.HasOne("Subject", "Subject")
+                        .WithMany()
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_subject_link_codes_subjects_subject_id");
+
+                    b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("Medlog.Domain.Entities.SubjectMetrics", b =>
+                {
+                    b.HasOne("Subject", null)
+                        .WithOne()
+                        .HasForeignKey("Medlog.Domain.Entities.SubjectMetrics", "SubjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_subject_metrics_subjects_subject_id");
                 });
 
             modelBuilder.Entity("Medlog.Domain.Entities.UserProfile", b =>
@@ -385,6 +595,26 @@ namespace Medlog.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_user_profiles_users_user_id");
+                });
+
+            modelBuilder.Entity("Medlog.Domain.Entities.Vital", b =>
+                {
+                    b.HasOne("Subject", null)
+                        .WithMany()
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_vitals_subjects_subject_id");
+                });
+
+            modelBuilder.Entity("Subject", b =>
+                {
+                    b.HasOne("Medlog.Domain.Entities.User", null)
+                        .WithOne()
+                        .HasForeignKey("Subject", "AccountUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_subjects_users_account_user_id");
                 });
 
             modelBuilder.Entity("Medlog.Domain.Entities.Medication", b =>

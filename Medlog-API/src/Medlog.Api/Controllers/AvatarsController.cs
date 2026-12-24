@@ -33,6 +33,17 @@ public sealed class AvatarsController : ControllerBase
         _profiles = profiles;
     }
 
+    // Each person's pictures live in a folder named after their id. Without this check, anyone could
+    // overwrite or open another person's picture by sending its path.
+    private static bool BelongsTo(Guid subjectId, string path)
+    {
+        var parts = path.Split('/');
+        return parts.Length == 2
+            && string.Equals(parts[0], subjectId.ToString(), StringComparison.OrdinalIgnoreCase)
+            && parts[1].Length > 0
+            && parts[1] != "." && parts[1] != "..";
+    }
+
     // ---------- DTOs ----------
     public sealed class CreateUploadUrlRequest
     {
@@ -87,6 +98,8 @@ public async Task<IActionResult> UploadProxy(
 
     if (string.IsNullOrWhiteSpace(path))
         return BadRequest(new { error = "path is required" });
+    if (!BelongsTo(subjectId, path))
+        return BadRequest(new { error = "path does not belong to this person" });
 
     // 2) read the entire body into a seekable stream
     await using var ms = new MemoryStream();
@@ -147,6 +160,8 @@ public async Task<IActionResult> Clear(Guid subjectId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Path)) return BadRequest(new { error = "path is required" });
         if (!await _access.CanEditAsync(subjectId, _current.UserId, ct)) return Forbid();
+
+        if (!BelongsTo(subjectId, req.Path)) return BadRequest(new { error = "path does not belong to this person" });
 
         var ownerUserId = await _subjects.GetOwnerUserIdAsync(subjectId, ct);
         if (ownerUserId is null) return NotFound(new { error = "Subject not found" });

@@ -5,10 +5,12 @@ using FluentValidation;
 using FluentValidation.AspNetCore;
 using MediatR;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Microsoft.AspNetCore.HttpOverrides;
+using Medlog.Api;
 using Medlog.Infrastructure;
 using Medlog.Infrastructure.Schedules;
 using Medlog.Domain.Abstractions.Security;
@@ -28,7 +30,9 @@ builder.Logging.SetMinimumLevel(LogLevel.Information);
 // (اختياري للتشخيص) فعّل الـEF SQL لفترة
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Information);
 
-builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
+// Only for "dotnet run" on your own computer. Tests must never pick up a real database from this file.
+if (builder.Environment.IsDevelopment())
+    builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
 
 // ── MVC / JSON ────────────────────────────────────────────────────────────────
 Console.WriteLine("▶ 1. Add controllers + JSON options");
@@ -105,7 +109,10 @@ builder.Services.AddScoped<Medlog.Domain.Abstractions.Services.ICurrentUser, Med
 
 // ── Auth (JWT) ────────────────────────────────────────────────────────────────
 Console.WriteLine("▶ 5. Configure JWT AuthN");
-var key = Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"] ?? "dev-key-change-me");
+// Never fall back to a key that is written in the code: anyone could sign in as any user with it.
+var key = Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"] ?? "");
+if (key.Length < 32)
+    throw new InvalidOperationException("Set Jwt:Key to a secret of at least 32 characters.");
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
     {
@@ -119,35 +126,17 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
+// Every endpoint needs a signed-in user unless it says [AllowAnonymous].
+builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 
 Console.WriteLine("▶ 6. Build app");
 var app = builder.Build();
 
-// ── Exceptions → return nice JSON in DEV ─────────────────────────────────────
-
-// ── Exceptions → map UnauthorizedAccessException to 401 JSON ─────────────────
 Console.WriteLine("▶ 7. Configure middleware");
-app.UseExceptionHandler(cfg =>
-{
-    cfg.Run(async ctx =>
-    {
-        var feature = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
-        var ex = feature?.Error;
-        if (ex is not null)
-        {
-            ctx.Response.StatusCode = 500;
-            await ctx.Response.WriteAsJsonAsync(new
-            {
-                type = "https://tools.ietf.org/html/rfc9110#section-15.6.1",
-                title = "Internal Server Error (DEV)",
-                message = ex.Message,
-                inner = ex.InnerException?.Message,
-                stack = ex.StackTrace
-            });
-        }
-    });
-});
+app.UseJsonErrors();
 
 app.UseForwardedHeaders(new ForwardedHeadersOptions
 {
@@ -164,5 +153,9 @@ app.UseAuthorization();
 Console.WriteLine("▶ 8. Map controllers");
 app.MapControllers();
 
+await app.PrepareDatabaseAsync();
+
 Console.WriteLine("▶ 9. Run");
 app.Run();
+
+public partial class Program;

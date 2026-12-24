@@ -43,8 +43,10 @@ public sealed class ScheduleService
         return schedule.Id;
     }
 
-    public async Task<IReadOnlyList<Schedule>> GetAllAsync(CancellationToken ct)
+    /// <summary>Only the schedules of people this user can see.</summary>
+    public async Task<IReadOnlyList<Schedule>> GetSchedulesAsync(Guid userId, CancellationToken ct)
         => await _db.Schedules.AsNoTracking()
+            .Where(s => _db.SubjectAccess.Any(a => a.UserId == userId && a.SubjectId == s.SubjectId))
             .OrderByDescending(s => s.CreatedAt)
             .ToListAsync(ct);
 
@@ -58,8 +60,19 @@ public sealed class ScheduleService
         string timezone, string ruleJson, CancellationToken ct)
         => CreateAsync(subjectId, startDate, endDate, timezone, ruleJson, ct);
 
-    public Task<IReadOnlyList<Schedule>> GetSchedulesAsync(CancellationToken ct)
-        => GetAllAsync(ct);
+    public async Task<Guid?> GetDoseSubjectIdAsync(Guid doseId, CancellationToken ct)
+        => await _db.Doses
+            .Where(d => d.Id == doseId)
+            .Select(d => (Guid?)d.SubjectId)
+            .FirstOrDefaultAsync(ct);
+
+    /// <summary>The person who owns both the schedule and the medication, or null if they differ or are missing.</summary>
+    public async Task<Guid?> GetSharedSubjectIdAsync(Guid scheduleId, Guid medicationId, CancellationToken ct)
+        => await _db.Schedules
+            .Where(s => s.Id == scheduleId &&
+                        _db.Medications.Any(m => m.Id == medicationId && m.SubjectId == s.SubjectId))
+            .Select(s => (Guid?)s.SubjectId)
+            .FirstOrDefaultAsync(ct);
 
     /// <summary>
     /// يرجّع Id الجدول الأساسي الحالي (Active=true & EndDate IS NULL) إن وجد وإلا يرجّع null.

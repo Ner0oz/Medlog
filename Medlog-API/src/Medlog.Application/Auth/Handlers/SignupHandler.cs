@@ -1,6 +1,7 @@
 using MediatR;
 using Medlog.Application.Auth.Commands;
 using Medlog.Application.Auth.DTOs;
+using Medlog.Application.Common;
 using Medlog.Application.Profile.DTOs;
 using Medlog.Domain.Abstractions.Repositories;
 using Medlog.Domain.Abstractions.Security;
@@ -44,7 +45,7 @@ public sealed class SignupHandler : IRequestHandler<Signup, AuthResponseWithProf
 
         var email = req.Email.Trim().ToLowerInvariant();
         if (await _users.EmailExistsAsync(email, ct))
-            throw new InvalidOperationException("EmailAlreadyExists");
+            throw new ConflictException("This email is already registered.");
 
         // build entities
         var passwordHash = _hasher.Hash(req.Password);

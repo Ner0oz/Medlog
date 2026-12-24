@@ -16,5 +16,8 @@ public sealed class SubjectAccessConfig : IEntityTypeConfiguration<SubjectAccess
          .HasDatabaseName("subject_access_one_self")
          .IsUnique()
          .HasFilter("relationship = 'self'");
+
+        e.HasOne<Subject>().WithMany().HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Cascade);
+        e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }

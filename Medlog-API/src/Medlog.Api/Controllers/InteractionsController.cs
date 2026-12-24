@@ -1,4 +1,5 @@
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Medlog.Application.Interactions.DTOs;
 using Medlog.Application.Interactions.Queries;
@@ -7,6 +8,7 @@ namespace Medlog.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/interactions")]
+[AllowAnonymous] // only drug names, nothing about a person
 public sealed class InteractionsController(IMediator mediator) : ControllerBase
 {
     // POST /api/v1/interactions/check

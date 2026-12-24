@@ -30,5 +30,6 @@ public sealed class VitalConfig : IEntityTypeConfiguration<Vital>
         e.Property(x => x.CreatedAt).HasColumnName("created_at");
 
         e.HasIndex(x => x.SubjectId);
+        e.HasOne<Subject>().WithMany().HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Cascade);
     }
 }
