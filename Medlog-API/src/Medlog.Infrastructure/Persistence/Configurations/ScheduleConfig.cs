@@ -44,5 +44,7 @@ public sealed class ScheduleConfig : IEntityTypeConfiguration<Schedule>
         // احترازي: تجاهل أي خاصية ظل/قديمة اسمها ScheduleId في الكلاس (إن وجدت).
         e.Ignore("ScheduleId");
         e.Ignore("MedicationId");
+
+        e.HasOne<Subject>().WithMany().HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Cascade);
     }
 }

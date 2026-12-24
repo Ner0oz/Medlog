@@ -1,6 +1,7 @@
 // Medlog.Infrastructure/Dependents/DependentsService.cs
 using System.Security.Cryptography;
 using System.Text;
+using Medlog.Application.Common;
 using Medlog.Domain.Abstractions.Services;
 using Medlog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -79,7 +80,7 @@ public sealed class DependentsService : IDependentsService
             cmd.Parameters.AddWithValue("hash", codeHash);
             await using var rd = await cmd.ExecuteReaderAsync(ct);
             if (!await rd.ReadAsync(ct))
-                throw new InvalidOperationException("Invalid code.");
+                throw new InvalidRequestException("Invalid code.");
 
             rowId     = rd.GetGuid(0);
             subjectId = rd.GetGuid(1);
@@ -90,14 +91,14 @@ public sealed class DependentsService : IDependentsService
         }
 
         if (expiresAt <= DateTimeOffset.UtcNow)
-            throw new InvalidOperationException("Code expired.");
+            throw new InvalidRequestException("Code expired.");
         if (usesCount >= usesMax || consumedAt is not null)
-            throw new InvalidOperationException("Code already used.");
+            throw new InvalidRequestException("Code already used.");
 
         // Prevent linking your own self
         var selfSubjectId = await GetSelfSubjectIdAsync(ct);
         if (subjectId == selfSubjectId)
-            throw new InvalidOperationException("Cannot link yourself as your own dependent.");
+            throw new InvalidRequestException("Cannot link yourself as your own dependent.");
 
         // Grant access
         await using (var cmd = new NpgsqlCommand("""

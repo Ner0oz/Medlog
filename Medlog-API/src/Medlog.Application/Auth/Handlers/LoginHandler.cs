@@ -2,6 +2,7 @@ using MediatR;
 using Microsoft.Extensions.Logging;
 using Medlog.Application.Auth.Commands;
 using Medlog.Application.Auth.DTOs;
+using Medlog.Application.Common;
 using Medlog.Domain.Abstractions.Repositories;
 using Medlog.Domain.Abstractions.Security;
 
@@ -24,20 +25,20 @@ public sealed class LoginHandler : IRequestHandler<Login, AuthResponse>
         if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(req.Body.Password))
         {
             _log.LogInformation("Login failed: missing email/password");
-            throw new UnauthorizedAccessException("missing_input");   // distinct reason
+            throw new InvalidCredentialsException();
         }
 
         var user = await _users.FindByEmailAsync(email!, ct);
         if (user is null)
         {
-            _log.LogInformation("Login failed: user not found for {Email}", email);
-            throw new UnauthorizedAccessException("user_not_found");  // distinct reason
+            _log.LogInformation("Login failed: user not found");
+            throw new InvalidCredentialsException();
         }
 
         if (string.IsNullOrWhiteSpace(user.PasswordHash))
         {
             _log.LogWarning("Login failed: empty password hash for user {UserId}", user.Id);
-            throw new UnauthorizedAccessException("empty_hash");      // distinct reason
+            throw new InvalidCredentialsException();
         }
 
         bool ok;
@@ -51,7 +52,7 @@ public sealed class LoginHandler : IRequestHandler<Login, AuthResponse>
         if (!ok)
         {
             _log.LogInformation("Login failed: bad password for user {UserId}", user.Id);
-            throw new UnauthorizedAccessException("bad_password");    // distinct reason
+            throw new InvalidCredentialsException();
         }
 
         var jwt = _tokens.CreateAccessToken(user.Id, user.Email);

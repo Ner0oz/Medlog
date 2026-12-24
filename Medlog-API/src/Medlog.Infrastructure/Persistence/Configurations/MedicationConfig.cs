@@ -18,5 +18,7 @@ public sealed class MedicationConfig : IEntityTypeConfiguration<Medication>
         e.Property(x => x.Instructions).HasColumnName("instructions");
         e.Property(x => x.CreatedAt)   .HasColumnName("created_at");
         e.Property(x => x.UpdatedAt)   .HasColumnName("updated_at");
+
+        e.HasOne<Subject>().WithMany().HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Cascade);
     }
 }

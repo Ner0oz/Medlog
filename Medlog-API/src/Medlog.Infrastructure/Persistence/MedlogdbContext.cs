@@ -2,8 +2,6 @@
 using Medlog.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Npgsql.EntityFrameworkCore.PostgreSQL; // ✅
-using Microsoft.EntityFrameworkCore.Internal; // <-- make sure this is here
-using Medlog.Domain.Enums; // <-- ADD THIS
 
 
 namespace Medlog.Infrastructure.Persistence;
@@ -51,13 +49,6 @@ public sealed class MedlogDbContext : DbContext
             e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
             e.HasOne<User>().WithOne().HasForeignKey<UserProfile>(p => p.UserId);
         });
-
-        // ✅ أخبر EF أن هناك enum PostgreSQL باسم dose_status
-        b.HasPostgresEnum<DoseStatus>("public", "dose_status");
-        
-        // ✅ This tells EF about your NEW enum for Vitals
-        b.HasPostgresEnum<VitalType>("public", "vital_type");
-
 
         b.ApplyConfigurationsFromAssembly(typeof(MedlogDbContext).Assembly);
 

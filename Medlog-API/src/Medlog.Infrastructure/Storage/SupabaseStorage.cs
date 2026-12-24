@@ -2,20 +2,28 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Medlog.Application.Common;
 using Microsoft.Extensions.Configuration;
 
 namespace Medlog.Infrastructure.Storage;
 
 public sealed class SupabaseStorage
 {
-    private readonly string _url;
-    private readonly string _serviceKey;
+    private readonly IConfiguration _cfg;
     private readonly HttpClient _http;
+
+    // Read on use, so everything except pictures works without Supabase.
+    private string _url => Setting("Supabase:Url");
+    private string _serviceKey => Setting("Supabase:ServiceKey");
+
+    private string Setting(string name) =>
+        _cfg[name] is { Length: > 0 } value
+            ? value
+            : throw new ServiceNotConfiguredException("Picture storage is not set up on this server.");
 
     public SupabaseStorage(IConfiguration cfg, HttpClient http)
     {
-        _url = cfg["Supabase:Url"] ?? throw new Exception("Supabase:Url missing");
-        _serviceKey = cfg["Supabase:ServiceKey"] ?? throw new Exception("Supabase:ServiceKey missing");
+        _cfg = cfg;
         _http = http;
     }
 

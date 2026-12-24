@@ -1,0 +1,39 @@
+# For your own computer only. The passwords and the signing key below are public, so never use them on a host.
+#   docker compose up --build          everything, with demo data: http://localhost:5033/swagger
+#   docker compose up -d postgres      only the database, for running the API with dotnet run
+name: medlog
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: medlog
+      POSTGRES_USER: medlog
+      POSTGRES_PASSWORD: medlog_local_only
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medlog -d medlog"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Default: Host=postgres;Database=medlog;Username=medlog;Password=medlog_local_only
+      Jwt__Key: local-only-signing-key-that-everyone-can-read
+      Database__MigrateOnStart: "true"
+      Demo__Seed: "true"
+      Demo__Password: demo-password
+    ports:
+      # Set MEDLOG_BIND=0.0.0.0 to let a phone on your Wi-Fi reach it.
+      - "${MEDLOG_BIND:-127.0.0.1}:5033:8080"
+
+volumes:
+  postgres-data:

@@ -1,16 +1,27 @@
 using System.Text.Json;
+using Medlog.Domain.Abstractions.Services;
 using Medlog.Infrastructure.Schedules;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Medlog.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/schedules")]
+[Authorize]
 [Produces("application/json")]
 public sealed class SchedulesQuickController : ControllerBase
 {
     private readonly ScheduleService _svc;
-    public SchedulesQuickController(ScheduleService svc) => _svc = svc;
+    private readonly ISubjectAccessService _access;
+    private readonly ICurrentUser _current;
+
+    public SchedulesQuickController(ScheduleService svc, ISubjectAccessService access, ICurrentUser current)
+    {
+        _svc = svc;
+        _access = access;
+        _current = current;
+    }
 
     // ===== DTOs =====
     public sealed record MedicationInput(string Name, string? Dosage, string? Instructions);
@@ -39,6 +50,8 @@ public sealed class SchedulesQuickController : ControllerBase
     [HttpPost("quick")]
     public async Task<ActionResult<QuickCreateResponse>> Quick([FromBody] QuickCreateRequest body, CancellationToken ct)
     {
+        if (!await _access.CanEditAsync(body.SubjectId, _current.UserId, ct)) return Forbid();
+
         var res = await _svc.QuickCreateAsync(
             subjectId: body.SubjectId,
             timezone: body.Timezone,

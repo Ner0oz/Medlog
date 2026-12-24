@@ -1,0 +1,11 @@
+**/bin
+**/obj
+.vs
+.vscode
+tests
+tools
+# Local settings can hold real secrets, so they never go into an image.
+**/[Aa]pp[Ss]ettings.Development.json
+**/[Aa]pp[Ss]ettings.[Ll]ocal.json
+**/[Aa]pp[Ss]ettings.*.[Ll]ocal.json
+.env

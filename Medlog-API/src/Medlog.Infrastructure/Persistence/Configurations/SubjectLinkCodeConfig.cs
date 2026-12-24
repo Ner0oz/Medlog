@@ -11,6 +11,8 @@ public sealed class SubjectLinkCodeConfig : IEntityTypeConfiguration<SubjectLink
         b.ToTable("subject_link_codes", "public");
 
         b.HasKey(x => x.Id);
+        b.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
+        b.HasIndex(x => x.CodeHash).IsUnique();
 
         b.Property(x => x.SubjectId).HasColumnName("subject_id");
 

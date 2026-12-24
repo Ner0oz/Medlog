@@ -1,10 +1,12 @@
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Medlog.Application.Auth.Commands;
 using Medlog.Application.Auth.DTOs;
 
 [ApiController]
 [Route("api/v1/auth")]
+[AllowAnonymous]
 public sealed class AuthController(IMediator mediator) : ControllerBase
 {
     [HttpPost("signup")]

@@ -1,6 +1,8 @@
 using System.Text.Json;
+using Medlog.Domain.Abstractions.Services;
 using Medlog.Domain.Entities;
 using Medlog.Infrastructure.Schedules;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,17 +13,23 @@ namespace Medlog.Api.Controllers;
 
 [ApiController]
 [Route("api/v1")]
+[Authorize]
 [Produces("application/json")]
 public sealed class SchedulesController : ControllerBase
 {
     private readonly ScheduleService _svc;
     private readonly MedlogDbContext _db; // TODO: DbContext type
+    private readonly ISubjectAccessService _access;
+    private readonly ICurrentUser _current;
 
     // عدلت الكونستركتر لحقن الـ DbContext
-    public SchedulesController(ScheduleService svc, MedlogDbContext db)
+    public SchedulesController(
+        ScheduleService svc, MedlogDbContext db, ISubjectAccessService access, ICurrentUser current)
     {
         _svc = svc;
         _db = db;
+        _access = access;
+        _current = current;
     }
 
     // ========= DTOs =========
@@ -93,6 +101,8 @@ public sealed class SchedulesController : ControllerBase
     [Consumes("application/json")]
     public async Task<ActionResult<CreateScheduleResponse>> Create([FromBody] CreateScheduleRequest body, CancellationToken ct)
     {
+        if (!await _access.CanEditAsync(body.SubjectId, _current.UserId, ct)) return Forbid();
+
         // فحص جدول أساسي سابق
         var existingId = await _svc.GetPrimaryScheduleIdIfExists(body.SubjectId, ct);
         if (existingId is not null)
@@ -117,7 +127,7 @@ public sealed class SchedulesController : ControllerBase
     [HttpPost("schedules/list")]
     public async Task<ActionResult<IReadOnlyList<ScheduleDto>>> List(CancellationToken ct)
     {
-        var items = await _svc.GetSchedulesAsync(ct);
+        var items = await _svc.GetSchedulesAsync(_current.UserId, ct);
         var list = items.Select(s => new ScheduleDto(
             s.Id, s.SubjectId, s.StartDate, s.EndDate, s.Timezone, s.Active
         )).ToList();
@@ -131,6 +141,8 @@ public sealed class SchedulesController : ControllerBase
     [Consumes("application/json")]
     public async Task<ActionResult<IReadOnlyList<DoseDto>>> GetDoses([FromBody] DosesRangeBody body, CancellationToken ct)
     {
+        if (!await _access.CanViewAsync(body.SubjectId, _current.UserId, ct)) return Forbid();
+
         var doses = await _svc.GetSubjectDosesAsync(body.SubjectId, body.From, body.To, ct);
         var dto = doses.Select(d => new DoseDto(
             d.Id, d.SubjectId, d.ScheduleItemId, d.PlannedAt,
@@ -146,6 +158,8 @@ public sealed class SchedulesController : ControllerBase
     [Consumes("application/json")]
     public async Task<ActionResult<RemindersResponse>> GetReminders([FromBody] RemindersBody body, CancellationToken ct)
     {
+        if (!await _access.CanViewAsync(body.SubjectId, _current.UserId, ct)) return Forbid();
+
         // 1) جرعات هذا اليوم (كما كنّا)
         var doses = await _svc.GetSubjectDosesAsync(body.SubjectId, body.Date, body.Date, ct);
         if (doses.Count == 0)
@@ -202,6 +216,11 @@ public sealed class SchedulesController : ControllerBase
         if (!Enum.TryParse<DoseStatus>(body.Status, ignoreCase: true, out var statusEnum))
             return BadRequest("status must be one of: pending, taken, missed, skipped");
 
+        // Someone else's dose looks the same as a missing one.
+        var subjectId = await _svc.GetDoseSubjectIdAsync(body.Id, ct);
+        if (subjectId is null || !await _access.CanEditAsync(subjectId.Value, _current.UserId, ct))
+            return NotFound();
+
         var ok = await _svc.UpdateDoseStatusAsync(body.Id, statusEnum, body.Note, ct);
         if (!ok) return NotFound();
 
@@ -214,6 +233,11 @@ public sealed class SchedulesController : ControllerBase
     [Consumes("application/json")]
     public async Task<ActionResult<object>> CreateItem([FromBody] CreateScheduleItemRequest body, CancellationToken ct)
     {
+        // The schedule and the medication must belong to the same person, and the caller must be allowed to edit them.
+        var subjectId = await _svc.GetSharedSubjectIdAsync(body.ScheduleId, body.MedicationId, ct);
+        if (subjectId is null || !await _access.CanEditAsync(subjectId.Value, _current.UserId, ct))
+            return NotFound();
+
         var ruleJsonRaw = (body.RuleJson.HasValue &&
                            body.RuleJson.Value.ValueKind != JsonValueKind.Null &&
                            body.RuleJson.Value.ValueKind != JsonValueKind.Undefined)

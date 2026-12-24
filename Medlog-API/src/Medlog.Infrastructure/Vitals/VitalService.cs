@@ -11,12 +11,14 @@ public sealed class VitalService
     private readonly MedlogDbContext _context;
     private readonly ICurrentUser _currentUser;
     private readonly ISubjectReadService _subjects;
+    private readonly ISubjectAccessService _access;
 
-    public VitalService(MedlogDbContext context, ICurrentUser currentUser, ISubjectReadService subjects)
+    public VitalService(MedlogDbContext context, ICurrentUser currentUser, ISubjectReadService subjects, ISubjectAccessService access)
     {
         _context = context;
         _currentUser = currentUser;
         _subjects = subjects;
+        _access = access;
     }
 
     // ---------- Read ----------
@@ -41,6 +43,8 @@ public sealed class VitalService
     {
         // Friend's Logic: Resolve correct subject
         var eff = await ResolveEffectiveSubjectId(subjectId, ct);
+        if (!await _access.CanEditAsync(eff, _currentUser.UserId, ct))
+            throw new UnauthorizedAccessException("You cannot edit this subject.");
 
         var vital = new Vital
         {
@@ -91,7 +95,7 @@ public sealed class VitalService
         if (userId == Guid.Empty) throw new UnauthorizedAccessException();
         
         // Friend's Logic: Security check for subject access
-        var ok = await _subjects.CanUserAccessSubjectAsync(userId, vital.SubjectId, ct);
+        var ok = await _access.CanEditAsync(vital.SubjectId, userId, ct);
         if (!ok) throw new UnauthorizedAccessException("You cannot access this subject.");
 
         _context.Vitals.Remove(vital);

@@ -36,5 +36,8 @@ public sealed class DoseConfig : IEntityTypeConfiguration<Dose>
          .OnDelete(DeleteBehavior.Cascade);
 
         e.Ignore("ScheduleItemId1");
+
+        e.HasOne<Subject>().WithMany().HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Cascade);
+        e.HasIndex(x => new { x.SubjectId, x.PlannedAt });
     }
 }
