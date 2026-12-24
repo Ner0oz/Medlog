@@ -2,6 +2,10 @@
 
 Medical interaction and vitals tracking application.
 
+## 🐳 Run the API with Docker
+
+`cd Medlog-API` then `docker compose up --build`. No Supabase or DrugBank needed. See [docs/local-setup.md](docs/local-setup.md) for the demo accounts, settings and tests.
+
 ## 🚀 Quick Start Guide (How to Run)
 
 To run the project, you need two terminals open (one for the Backend, one for the Frontend).
@@ -86,7 +90,7 @@ dotnet restore
 
 ```
 
-_Note: Ensure you have the `appsettings.Local.json` file with the Supabase credentials._
+_Note: You need the .NET 10 SDK and a few settings, listed in [docs/local-setup.md](docs/local-setup.md)._
 
 **Frontend Setup:**
 
@@ -98,7 +102,7 @@ npm install
 
 ## 📁 Project Structure
 
--   **Medlog-API/**: The Backend code (.NET 9)
+-   **Medlog-API/**: The Backend code (.NET 10)
     
     -   `src/Medlog.Api`: Controllers and endpoints.
         
