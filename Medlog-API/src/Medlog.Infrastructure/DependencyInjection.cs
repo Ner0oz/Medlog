@@ -58,6 +58,8 @@ services.AddDbContext<MedlogDbContext>((sp, opt) =>
     services.AddScoped<Medlog.Infrastructure.Schedules.ScheduleService>();
     services.AddScoped<ScheduleService>();
     services.AddScoped<VitalService>();
+    services.AddScoped<Medlog.Infrastructure.Mawid.MawidAccounts>();
+    services.AddScoped<Medlog.Infrastructure.Clinic.ClinicService>();
 
 
     services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();

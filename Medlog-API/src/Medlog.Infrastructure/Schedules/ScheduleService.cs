@@ -9,6 +9,9 @@ namespace Medlog.Infrastructure.Schedules;
 
 public sealed class ScheduleService
 {
+    /// <summary>The longest course that can be planned.</summary>
+    public const int MaximumDays = 90;
+
     private readonly MedlogDbContext _db;
     public ScheduleService(MedlogDbContext db) => _db = db;
 
@@ -197,13 +200,14 @@ public sealed class ScheduleService
         IReadOnlyList<string> daysOfWeek,
         DateOnly startDate,
         DateOnly? endDate,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? prescribedBy = null)
     {
         // 1) جدول أساسي واحد
         var schedule = await GetOrCreatePrimaryScheduleAsync(subjectId, timezone, startDate, ct);
 
         // 2) Upsert دواء
-        var medication = await UpsertMedicationAsync(subjectId, medicationName, dosage, instructions, ct);
+        var medication = await UpsertMedicationAsync(subjectId, medicationName, dosage, instructions, prescribedBy, ct);
 
         // 3) ScheduleItem (ruleJson بسيط)
         var ruleObj  = new { times, daysOfWeek };
@@ -212,15 +216,17 @@ public sealed class ScheduleService
         var item = await CreateOrUpdateScheduleItemAsync(
             schedule.Id, medication.Id, ruleJson, startDate, endDate, ct);
 
-        // 4) توليد جرعات قادمة (نافذة 14 يوم)
+        // 4) الجرعات القادمة: حتى نهاية العلاج، أو 14 يوم إذا كان مفتوحاً
         var generated = await GenerateUpcomingDosesAsync(
             subjectId: subjectId,
             scheduleTimezone: schedule.Timezone ?? "Asia/Riyadh",
             scheduleItemId: item.Id,
             times: times,
             daysOfWeek: daysOfWeek,
-            from: DateOnly.FromDateTime(DateTime.UtcNow.Date),
-            to: DateOnly.FromDateTime(DateTime.UtcNow.Date).AddDays(14),
+            startDate: startDate,
+            endDate: endDate,
+            // A new prescription doesn't start with doses that were due earlier today.
+            skipPast: prescribedBy is not null,
             ct: ct);
 
         return new QuickCreateResult(schedule.Id, item.Id, medication.Id, generated);
@@ -264,6 +270,7 @@ public sealed class ScheduleService
         string name,
         string? dosage,
         string? instructions,
+        string? prescribedBy,
         CancellationToken ct)
     {
         var norm = name.Trim().ToLowerInvariant();
@@ -280,6 +287,7 @@ public sealed class ScheduleService
                 Name         = name.Trim(),
                 Dosage       = dosage ?? "",
                 Instructions = instructions ?? "",
+                PrescribedBy = prescribedBy,
                 CreatedAt    = DateTimeOffset.UtcNow,
                 UpdatedAt    = DateTimeOffset.UtcNow
             };
@@ -289,6 +297,7 @@ public sealed class ScheduleService
         {
             med.Dosage       = dosage       ?? med.Dosage;
             med.Instructions = instructions ?? med.Instructions;
+            med.PrescribedBy = prescribedBy;
             med.UpdatedAt    = DateTimeOffset.UtcNow;
         }
 
@@ -341,8 +350,9 @@ public sealed class ScheduleService
         Guid scheduleItemId,
         IReadOnlyList<string> times,
         IReadOnlyList<string> daysOfWeek,
-        DateOnly from,
-        DateOnly to,
+        DateOnly startDate,
+        DateOnly? endDate,
+        bool skipPast,
         CancellationToken ct)
     {
         // تحويل أسماء الأيام
@@ -352,55 +362,52 @@ public sealed class ScheduleService
             if (TryParseDay(d, out var dow))
                 allowedDays.Add(dow);
         }
-        var restrictByDays = allowedDays.Count > 0;
 
         // المنطقة الزمنية
         TimeZoneInfo tz;
         try { tz = TimeZoneInfo.FindSystemTimeZoneById(scheduleTimezone); }
         catch { tz = TimeZoneInfo.Utc; }
 
-        var total = 0;
+        var now = DateTimeOffset.UtcNow;
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, tz).DateTime);
+        var from = startDate > today ? startDate : today;
+        var to = endDate ?? from.AddDays(14);
+        if (to > today.AddDays(MaximumDays)) to = today.AddDays(MaximumDays);
 
+        var planned = new HashSet<DateTimeOffset>();
         for (var current = from; current <= to; current = current.AddDays(1))
         {
-            var dow = current.ToDateTime(TimeOnly.MinValue).DayOfWeek;
-            if (restrictByDays && !allowedDays.Contains(dow))
+            if (allowedDays.Count > 0 && !allowedDays.Contains(current.DayOfWeek))
                 continue;
 
             foreach (var t in times)
             {
-                if (!TimeOnly.TryParseExact(t, "HH:mm", CultureInfo.InvariantCulture,
-                        DateTimeStyles.None, out var time))
-                    continue;
-
-                // ابنِ الوقت المحلي حسب timezone ثم حوّله UTC
-                var local = current.ToDateTime(time);
-                var plannedUtc = TimeZoneInfo.ConvertTimeToUtc(local, tz);
-
-                // تجنّب التكرار
-                var exists = await _db.Doses.AnyAsync(d =>
-                    d.SubjectId == subjectId &&
-                    d.ScheduleItemId == scheduleItemId &&
-                    d.PlannedAt == plannedUtc, ct);
-
-                if (exists) continue;
-
-                _db.Doses.Add(new Dose
-                {
-                    Id             = Guid.NewGuid(),
-                    SubjectId      = subjectId,
-                    ScheduleItemId = scheduleItemId,
-                    PlannedAt      = plannedUtc,
-                    Status         = DoseStatus.Pending,
-                    CreatedAt      = DateTimeOffset.UtcNow
-                });
-
-                total++;
+                if (TimeOnly.TryParseExact(t, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+                    planned.Add(new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(current.ToDateTime(time), tz)));
             }
         }
 
+        if (skipPast) planned.RemoveWhere(p => p < now);
+
+        var existing = await _db.Doses.Where(d => d.ScheduleItemId == scheduleItemId).ToListAsync(ct);
+
+        // When the times or dates change, upcoming doses from the old plan must go.
+        _db.Doses.RemoveRange(existing.Where(d =>
+            d.Status == DoseStatus.Pending && d.PlannedAt > now && !planned.Contains(d.PlannedAt)));
+
+        var missing = planned.Except(existing.Select(d => d.PlannedAt)).ToList();
+        _db.Doses.AddRange(missing.Select(plannedAt => new Dose
+        {
+            Id             = Guid.NewGuid(),
+            SubjectId      = subjectId,
+            ScheduleItemId = scheduleItemId,
+            PlannedAt      = plannedAt,
+            Status         = DoseStatus.Pending,
+            CreatedAt      = now
+        }));
+
         await _db.SaveChangesAsync(ct);
-        return total;
+        return missing.Count;
     }
 
     // =========================================================

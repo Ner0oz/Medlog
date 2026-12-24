@@ -1,3 +1,4 @@
+using Medlog.Application.Common;
 using Medlog.Domain.Abstractions.Services;
 using Medlog.Infrastructure.Medications;
 using Microsoft.AspNetCore.Authorization;
@@ -34,7 +35,8 @@ public sealed class MedicationsController : ControllerBase
         string    Name,
         string    Dosage,
         DateOnly? StartDate,
-        DateOnly? EndDate
+        DateOnly? EndDate,
+        string?   PrescribedBy
     );
 
     public sealed record MedicationSummaryDto(
@@ -60,12 +62,12 @@ public sealed class MedicationsController : ControllerBase
     {
         if (!await _access.CanViewAsync(body.SubjectId, _current.UserId, ct)) return Forbid();
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = Riyadh.Today;
         var (cur, comp) = await _svc.GetSummaryAsync(body.SubjectId, today, ct);
 
         var dto = new MedicationSummaryDto(
-            cur.Select(r => new MedicationItemDto(r.ScheduleItemId, r.MedicationId, r.Name, r.Dosage, r.StartDate, r.EndDate)).ToList(),
-            comp.Select(r => new MedicationItemDto(r.ScheduleItemId, r.MedicationId, r.Name, r.Dosage, r.StartDate, r.EndDate)).ToList()
+            cur.Select(r => new MedicationItemDto(r.ScheduleItemId, r.MedicationId, r.Name, r.Dosage, r.StartDate, r.EndDate, r.PrescribedBy)).ToList(),
+            comp.Select(r => new MedicationItemDto(r.ScheduleItemId, r.MedicationId, r.Name, r.Dosage, r.StartDate, r.EndDate, r.PrescribedBy)).ToList()
         );
 
         return Ok(dto);
@@ -88,7 +90,7 @@ public sealed class MedicationsController : ControllerBase
     {
         if (!await _access.CanViewAsync(body.SubjectId, _current.UserId, ct)) return Forbid();
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = Riyadh.Today;
         var (cur, comp) = await _svc.GetSummaryAsync(body.SubjectId, today, ct);
 
         var pick = body.Status?.ToLowerInvariant() switch
@@ -98,7 +100,7 @@ public sealed class MedicationsController : ControllerBase
         };
 
         var list = pick
-            .Select(r => new MedicationItemDto(r.ScheduleItemId, r.MedicationId, r.Name, r.Dosage, r.StartDate, r.EndDate))
+            .Select(r => new MedicationItemDto(r.ScheduleItemId, r.MedicationId, r.Name, r.Dosage, r.StartDate, r.EndDate, r.PrescribedBy))
             .ToList();
 
         return Ok(list);

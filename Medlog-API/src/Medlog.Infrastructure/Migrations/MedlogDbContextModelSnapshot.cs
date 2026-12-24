@@ -96,6 +96,10 @@ namespace Medlog.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("name");
 
+                    b.Property<string>("PrescribedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("prescribed_by");
+
                     b.Property<Guid>("SubjectId")
                         .HasColumnType("uuid")
                         .HasColumnName("subject_id");
@@ -354,6 +358,10 @@ namespace Medlog.Infrastructure.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("Email");
 
+                    b.Property<Guid?>("MawidUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("mawid_user_id");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -366,6 +374,10 @@ namespace Medlog.Infrastructure.Migrations
                     b.HasIndex("Email")
                         .IsUnique()
                         .HasDatabaseName("ix_users_email");
+
+                    b.HasIndex("MawidUserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_users_mawid_user_id");
 
                     b.ToTable("users", (string)null);
                 });

@@ -35,7 +35,8 @@ public static class DatabaseSetup
             if (string.IsNullOrWhiteSpace(password))
                 throw new InvalidOperationException("Set Demo:Password when Demo:Seed is on.");
 
-            await DemoData.SeedAsync(scope.ServiceProvider, password);
+            await DemoData.SeedAsync(
+                scope.ServiceProvider, password, app.Configuration.GetValue<Guid?>("Demo:MawidPatientId"));
         }
     }
 }
