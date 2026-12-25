@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.Http.Json;
 using Medlog.Api;
+using Microsoft.AspNetCore.Hosting;
 using Shouldly;
 using Xunit;
 
@@ -48,6 +50,20 @@ public sealed class AccountTests(ApiFixture fixture) : ApiTest(fixture)
         await using var factory = Fixture.CreateFactory(key);
         Should.Throw<InvalidOperationException>(() => factory.Server).Message.ShouldContain("Jwt:Key");
     }
+
+    [Fact]
+    public async Task Sign_up_and_login_can_be_switched_off()
+    {
+        await using var factory = Fixture.Factory.WithWebHostBuilder(b => b.UseSetting("Accounts:Enabled", "false"));
+        using var client = factory.CreateClient();
+        (await client.PostAsJsonAsync("/api/v1/auth/signup", SignupBody("new@example.com"), Cancellation)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.PostAsJsonAsync("/api/v1/auth/login", new { email = DemoData.PatientEmail, password = ApiFixture.DemoPassword }, Cancellation))
+            .StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Health_is_open_to_everyone() =>
+        (await Client.GetStringAsync("/health", Cancellation)).ShouldBe("Healthy");
 
     [Fact]
     public async Task The_demo_patient_has_medications_and_readings()

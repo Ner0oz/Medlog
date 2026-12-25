@@ -14,13 +14,15 @@ public static class DemoData
     public const string PatientEmail = "patient@medlog.example";
     public const string RelativeEmail = "relative@medlog.example";
 
+    /// <summary>Does nothing when real or sample interactions are already there.</summary>
+    public static Task AddSampleInteractionsAsync(MedlogDbContext db, CancellationToken ct = default) =>
+        db.Database.ExecuteSqlRawAsync(SampleInteractionsSql, ct);
+
     /// <param name="mawidPatientId">The demo patient in Mawid, so both systems show the same person.</param>
-    public static async Task SeedAsync(
+    public static async Task SeedAccountsAsync(
         IServiceProvider services, string password, Guid? mawidPatientId, CancellationToken ct = default)
     {
         var db = services.GetRequiredService<MedlogDbContext>();
-        await db.Database.ExecuteSqlRawAsync(SampleInteractionsSql, ct);
-
         if (await db.Users.AnyAsync(u => u.Email == PatientEmail, ct)) return;
 
         var signup = services.GetRequiredService<SignupHandler>();

@@ -21,8 +21,9 @@ builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 builder.Logging.SetMinimumLevel(LogLevel.Information);
 
-// (اختياري للتشخيص) فعّل الـEF SQL لفترة
-builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Information);
+// Every SQL statement, but only while developing.
+builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command",
+    builder.Environment.IsDevelopment() ? LogLevel.Information : LogLevel.Warning);
 
 // Only for "dotnet run" on your own computer. Tests must never pick up a real database from this file.
 if (builder.Environment.IsDevelopment())
@@ -108,6 +109,7 @@ builder.Services.AddScoped<Medlog.Domain.Abstractions.Services.ICurrentUser, Med
 Console.WriteLine("▶ 5. Configure JWT AuthN");
 builder.AddSignIn();
 builder.Services.AddHostedService<HourlyJob>();
+builder.Services.AddHealthChecks().AddDbContextCheck<Medlog.Infrastructure.Persistence.MedlogDbContext>("database");
 
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 
@@ -131,6 +133,8 @@ app.UseAuthorization();
 
 Console.WriteLine("▶ 8. Map controllers");
 app.MapControllers();
+app.MapHealthChecks("/health").AllowAnonymous();
+app.MapGet("/", () => Results.Redirect("/swagger")).AllowAnonymous().ExcludeFromDescription();
 
 await app.PrepareDatabaseAsync();
 

@@ -31,12 +31,12 @@ public static class DatabaseSetup
 
         if (seed)
         {
-            var password = app.Configuration["Demo:Password"];
-            if (string.IsNullOrWhiteSpace(password))
-                throw new InvalidOperationException("Set Demo:Password when Demo:Seed is on.");
+            await DemoData.AddSampleInteractionsAsync(db);
 
-            await DemoData.SeedAsync(
-                scope.ServiceProvider, password, app.Configuration.GetValue<Guid?>("Demo:MawidPatientId"));
+            // Without a password there are no shared accounts. Use that on a public address.
+            if (app.Configuration["Demo:Password"] is { Length: > 0 } password)
+                await DemoData.SeedAccountsAsync(
+                    scope.ServiceProvider, password, app.Configuration.GetValue<Guid?>("Demo:MawidPatientId"));
         }
     }
 }
