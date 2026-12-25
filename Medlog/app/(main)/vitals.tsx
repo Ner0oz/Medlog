@@ -1,3 +1,1 @@
-// app/(main)/vitals.tsx
-import VitalsScreen from "../../screens/VitalsScreen";
-export default VitalsScreen;
+export { default } from '../../screens/VitalsScreen';

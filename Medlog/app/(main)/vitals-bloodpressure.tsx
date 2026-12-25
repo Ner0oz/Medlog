@@ -1,2 +1,5 @@
-import VitalsBloodPressure from '../../screens/vitals-bloodpressureScreen';
-export default VitalsBloodPressure;
+import MeasureScreen from '../../screens/MeasureScreen';
+
+export default function Route() {
+  return <MeasureScreen type="BloodPressure" />;
+}

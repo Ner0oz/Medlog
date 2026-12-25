@@ -19,7 +19,7 @@ export interface QuickScheduleRequest {
   };
   period: {
     startDate: string;        // "YYYY-MM-DD"
-    endDate: string;          // "YYYY-MM-DD"
+    endDate: string | null;   // null: علاج مستمر
   };
 }
 

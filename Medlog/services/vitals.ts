@@ -1,45 +1,12 @@
-// services/vitals.ts
+import type { Vital, VitalType } from '../utils/readings';
 import { api } from './api';
 
-export type VitalType = 'BloodPressure' | 'BloodSugar';
+export type NewVital = {
+  type: VitalType; subtype?: string; value1: number; value2: number | null; value3: number | null; unit: string; recordedAt: string;
+};
 
-export interface CreateVitalDto {
-  type: VitalType;
-  subtype?: string; // <--- Added your field here
-  value1: number;
-  value2?: number | null;
-  value3?: number | null;
-  unit?: string;
-  recordedAt: string; // ISO string
-}
-
+// Every call names the person. Without it the server would use the signed-in user, also when looking after someone else.
 export const VitalsService = {
-  getMyVitals: async () => {
-    const { data } = await api.get('/vitals');
-    return data;
-  },
-
-  createVital: async (data: CreateVitalDto) => {
-    const { data: out } = await api.post('/vitals', data);
-    return out;
-  },
-
-  deleteVital: async (id: string) => {
-    await api.delete(`/vitals/${id}`);
-  },
-
-  getVitalsBySubject: async (subjectId: string) => {
-    const { data } = await api.get('/vitals', { params: { subjectId } });
-    return data as any[];
-  },
-
-  /** ✅ IMPORTANT: subjectId goes in query params, not body */
-  createVitalForSubject: async (
-    payload: CreateVitalDto & { subjectId: string }
-  ) => {
-    const { subjectId, ...body } = payload;
-    // The 'body' object will now automatically include 'subtype' if it is present in the payload
-    const { data } = await api.post('/vitals', body, { params: { subjectId } });
-    return data;
-  },
+  list: async (subjectId: string) => (await api.get<Vital[]>('/vitals', { params: { subjectId } })).data,
+  create: async (subjectId: string, vital: NewVital) => (await api.post<Vital>('/vitals', vital, { params: { subjectId } })).data,
 };

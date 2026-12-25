@@ -1,25 +1,13 @@
-// services/medications.ts
 import { api } from './api';
 
 export type MedicationSummaryItem = {
-  scheduleItemId: string;
-  medicationId: string;
-  name: string;
-  dosage?: string;
-  startDate: string;     // "YYYY-MM-DD"
-  endDate?: string | null;
+  scheduleItemId: string; medicationId: string; name: string; dosage?: string;
+  startDate?: string | null; endDate?: string | null;
+  /** The doctor's name when it was prescribed at a Mawid visit. */
+  prescribedBy?: string | null;
 };
+export type MedicationsSummaryResponse = { current: MedicationSummaryItem[]; completed: MedicationSummaryItem[] };
 
-export type MedicationsSummaryResponse = {
-  current: MedicationSummaryItem[];
-  completed: MedicationSummaryItem[];
-};
-
-/**
- * POST /api/v1/subjects/medications/summary
- * body: { subjectId: string }
- */
 export async function getMedicationsSummary(body: { subjectId: string }): Promise<MedicationsSummaryResponse> {
-  const { data } = await api.post('/subjects/medications/summary', body);
-  return data as MedicationsSummaryResponse;
+  return (await api.post<MedicationsSummaryResponse>('/subjects/medications/summary', body)).data;
 }

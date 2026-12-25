@@ -1,31 +1,23 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchDependents, type DependentRow } from './dependents';
 
-let MEMO: DependentRow[] | null | undefined; // undefined = never fetched
-let LAST: number | null = null;
+const LIFETIME = 60_000;
+let known: { rows: DependentRow[]; at: number } | null = null;
 
-/** Fetch from API only when never loaded or stale; pass force=true to refetch now. */
-export async function getDependentsCached(force = false, ttlMs = 60_000): Promise<DependentRow[]> {
-  const now = Date.now();
-  const stale = LAST == null || (now - (LAST ?? 0)) > ttlMs;
+// The server doesn't store the order, so it belongs to this phone.
+const ORDER_KEY = 'dependents_order';
+const readOrder = async (): Promise<string[]> => JSON.parse((await AsyncStorage.getItem(ORDER_KEY)) ?? '[]');
 
-  if (force || MEMO === undefined || stale) {
-    const rows = await fetchDependents();
-    MEMO = rows;
-    LAST = now;
-    return rows;
-  }
-
-  return MEMO ?? [];
+/** The people the user looks after, in the order they chose. Asks the server when the list is older than a minute. */
+export async function getDependentsCached(force = false): Promise<DependentRow[]> {
+  if (force || !known || Date.now() - known.at > LIFETIME) known = { rows: await fetchDependents(), at: Date.now() };
+  const order = await readOrder();
+  const place = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
+  return [...(known?.rows ?? [])].sort((a, b) => place(a.id) - place(b.id));
 }
 
-/** Update the cache manually (e.g., after linking/unlinking). */
-export function setDependentsCache(rows: DependentRow[] | null) {
-  MEMO = rows;
-  LAST = rows ? Date.now() : null;
-}
+export const saveDependentsOrder = (ids: string[]) => AsyncStorage.setItem(ORDER_KEY, JSON.stringify(ids));
 
-/** Clear on logout. */
 export function clearDependentsCache() {
-  MEMO = undefined;
-  LAST = null;
+  known = null;
 }

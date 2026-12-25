@@ -24,15 +24,23 @@ export async function setCachedMetrics(subjectId: string, data: SubjectMetrics):
   await AsyncStorage.setItem(key(subjectId), JSON.stringify(data ?? {}));
 }
 
-/** One-time hydrate: try cache, otherwise fetch once then cache */
+/** Forget everyone's metrics, for example when signing out. */
+export async function clearMetricsCache(): Promise<void> {
+  const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith('metrics/'));
+  if (keys.length) await AsyncStorage.multiRemove(keys);
+}
+
+/** The latest from the server. The stored copy is only used when it can't be reached. */
 export async function hydrateMetrics(subjectId: string): Promise<SubjectMetrics> {
   const cached = await getCachedMetrics(subjectId);
-  if (cached) return cached;
+  let apiData;
+  try {
+    apiData = await getSubjectMetrics(subjectId);
+  } catch (error) {
+    if (cached) return cached;
+    throw error;
+  }
 
-  // fetch from API (height/weight/conditions)
-  const apiData = await getSubjectMetrics(subjectId); 
-  // apiData now returns hasDiabetes, hasHighBp, heightCm, weightKg from the updated backend
-  
   const merged: SubjectMetrics = {
     heightCm: apiData?.heightCm ?? undefined,
     weightKg: apiData?.weightKg ?? undefined,
@@ -40,7 +48,8 @@ export async function hydrateMetrics(subjectId: string): Promise<SubjectMetrics>
     // Map new API fields to local type
     hasDiabetes: apiData?.hasDiabetes ?? false,
     hasHighBp: apiData?.hasHighBp ?? false,
-    // bloodType intentionally left undefined until user sets it locally
+    // The server has no blood type yet, so it stays on this phone.
+    bloodType: cached?.bloodType,
   };
   await setCachedMetrics(subjectId, merged);
   return merged;

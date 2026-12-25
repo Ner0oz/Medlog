@@ -1,226 +1,61 @@
-// screens/Medicalrecord.tsx
-import React from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  SafeAreaView,
-  StatusBar,
-} from "react-native";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import TopBar from "../components/TopBar";
-import { useRouter, router, useLocalSearchParams, useFocusEffect } from "expo-router";
-import { useEffect, useState, useCallback } from "react";
-import { getSelfSubjectIdCached } from "../services/selfSubjectIdCache";
-import { getCachedMetrics, hydrateMetrics } from "../services/metricsCache";
-import { getSelectedSubjectId, setSelectedSubjectId as saveSelectedSubjectId,} from "../services/subjectSelection";
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { router, type Href } from 'expo-router';
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Card, colors, Loaded, Screen } from '../components/ui';
+import { useSubjectData } from '../hooks/useSubject';
+import { hydrateMetrics } from '../services/metricsCache';
+import { getPeople } from '../services/subjectNames';
 
-export default function Medicalrecord() {
-const router = useRouter();
-const { subjectId: subjectIdParam } = useLocalSearchParams<{ subjectId?: string }>();
-const subjectIdFromRoute = Array.isArray(subjectIdParam) ? subjectIdParam[0] : subjectIdParam;
+export default function MedicalRecordScreen() {
+  const page = useSubjectData(async (subjectId) => {
+    const [metrics, people] = await Promise.all([hydrateMetrics(subjectId), getPeople()]);
+    const person = people.find((p) => p.id === subjectId);
+    return { metrics, name: person?.relation ? person.name : null };
+  });
+  const open = (pathname: string) => router.push({ pathname, params: page.subjectId ? { subjectId: page.subjectId } : {} } as Href);
 
-const [activeSubjectId, setActiveSubjectId] = useState<string | null>(null);
-const [heightText, setHeightText] = useState('--');
-const [weightText, setWeightText] = useState('--');
-const [bloodText, setBloodText]   = useState('--');
-
-  useFocusEffect(useCallback(() => {
-    let cancelled = false;
-    (async () => {
-      const saved = await getSelectedSubjectId().catch(() => null);
-      const self  = await getSelfSubjectIdCached().catch(() => null);
-      const sid   = subjectIdFromRoute || saved || self;
-      if (!cancelled && sid) {
-        setActiveSubjectId(sid);
-        await saveSelectedSubjectId(sid);
-        // load metrics for this subject
-        const m = (await getCachedMetrics(sid)) ?? (await hydrateMetrics(sid));
-        if (m?.heightCm != null) setHeightText(`${m.heightCm} سم`);
-        if (m?.weightKg != null) setWeightText(`${m.weightKg} كجم`);
-        if (m?.bloodType)        setBloodText(m.bloodType);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [subjectIdFromRoute]));
-  
   return (
-    <View style={styles.root}>
-      {/* ✅ التوب بار ملتصق بالأعلى مباشرة */}
-      <StatusBar backgroundColor="#F7FAFC" barStyle="dark-content" />
-      <View style={styles.topBarContainer}>
-       <TopBar title="السجل الطبي الشامل" onBack={() => router.back()} />
-      </View>
-
-      {/* ✅ الباقي داخل SafeAreaView */}
-      <SafeAreaView style={styles.safe}>
-        {/* الخلفيات الثابتة */}
-        <View style={styles.backgroundDecorations}>
-          <View style={styles.bottomCircleBig} />
-          <View style={styles.bottomCircleSmall} />
-        </View>
-
-        <ScrollView
-          style={styles.scrollArea}
-          contentContainerStyle={styles.container}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* القياسات */}
-          <View style={styles.metricsRow}>
-            <View style={styles.metricBox}>
-              <MaterialCommunityIcons
-                name="human-male-height"
-                size={28}
-                color="#007AFF"
-              />
-              <Text style={styles.metricLabel}>الطول</Text>
-              <Text style={styles.metricValue}>{heightText}</Text>        
+    <Screen title="السجل الطبي">
+      <Loaded from={page}>
+        {({ metrics: m, name }) => (
+          <>
+            {!!name && <Text style={styles.name}>{name}</Text>}
+            <Card>
+              <Fact label="الطول" value={m.heightCm ? `${m.heightCm} سم` : 'غير مسجل'} />
+              <Fact label="الوزن" value={m.weightKg ? `${m.weightKg} كجم` : 'غير مسجل'} />
+              <Fact label="فصيلة الدم" value={m.bloodType ?? 'غير مسجلة'} />
+              <Fact label="داء السكري" value={m.hasDiabetes ? 'نعم' : 'لا'} />
+              <Fact label="ارتفاع ضغط الدم" value={m.hasHighBp ? 'نعم' : 'لا'} last />
+            </Card>
+            <View style={styles.links}>
+              <BigLink label="المؤشرات الحيوية" icon="heart-pulse" onPress={() => open('/vitals')} />
+              <BigLink label="الأدوية" icon="pill" onPress={() => open('/meds')} />
             </View>
-
-            <View style={styles.metricBox}>
-              <Ionicons name="fitness" size={28} color="#007AFF" />
-              <Text style={styles.metricLabel}>الوزن</Text>
-              <Text style={styles.metricValue}>{weightText}</Text> 
-            </View>
-
-            <View style={styles.metricBox}>
-              <Ionicons name="water" size={28} color="#007AFF" />
-              <Text style={styles.metricLabel}>فصيلة الدم</Text>
-              <Text style={styles.metricValue}>{bloodText}</Text>
-            </View>
-          </View>
-
-          {/* الأزرار الكبيرة */}
-          <View style={styles.buttonsContainer}>
-{/* المؤشرات الحيوية */}
-<TouchableOpacity
-  activeOpacity={0.85}
-  onPress={() =>
-      router.push({ pathname: "./vitals", params: { subjectId: activeSubjectId ?? undefined } })
-}
-  style={styles.bigButton}
->
-  <MaterialCommunityIcons name="heart-pulse" size={42} color="#007AFF" />
-  <Text style={styles.bigButtonText}>المؤشرات الحيوية</Text>
-</TouchableOpacity>
-
-{/* الأدوية */}
-<TouchableOpacity
-  activeOpacity={0.85}
-  onPress={() =>
-  router.push({ pathname: "./meds", params: { subjectId: activeSubjectId ?? undefined } })
-}
-  style={styles.bigButton}
->
-  <MaterialCommunityIcons name="pill" size={42} color="#007AFF" />
-  <Text style={styles.bigButtonText}>الأدوية</Text>
-</TouchableOpacity>
-
-          </View>
-        </ScrollView>
-      </SafeAreaView>
-    </View>
+          </>
+        )}
+      </Loaded>
+    </Screen>
   );
 }
 
+const Fact = ({ label, value, last }: { label: string; value: string; last?: boolean }) => (
+  <View style={[styles.fact, !last && styles.factLine]}><Text style={styles.label}>{label}</Text><Text style={styles.value}>{value}</Text></View>
+);
+
+const BigLink = ({ label, icon, onPress }: { label: string; icon: 'heart-pulse' | 'pill'; onPress: () => void }) => (
+  <Pressable style={({ pressed }) => [styles.link, pressed && { opacity: 0.7 }]} onPress={onPress} accessibilityRole="button">
+    <MaterialCommunityIcons name={icon} size={42} color={colors.primary} /><Text style={styles.linkText}>{label}</Text>
+  </Pressable>
+);
+
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: "#F7FAFC",
-  },
-
-  // ✅ يلغي الفريم الأبيض فوق التوب بار
-  topBarContainer: {
-    marginTop: 0,
-    paddingTop: 0,
-  },
-
-  safe: {
-    flex: 1,
-    backgroundColor: "#F7FAFC",
-  },
-
-  backgroundDecorations: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: -1,
-  },
-  bottomCircleBig: {
-    position: "absolute",
-    right: -20,
-    bottom: -130,
-    width: 200,
-    height: 200,
-    borderRadius: 100,
-    backgroundColor: "#007bc287",
-    opacity: 0.9,
-  },
-  bottomCircleSmall: {
-    position: "absolute",
-    right: -90,
-    bottom: -70,
-    width: 180,
-    height: 180,
-    borderRadius: 90,
-    backgroundColor: "#007AC2",
-  },
-
-  scrollArea: {
-    flex: 1,
-    width: "100%",
-  },
-  container: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 30,
-    alignItems: "center",
-  },
-
-  metricsRow: {
-    flexDirection: "row-reverse",
-    justifyContent: "space-between",
-    marginBottom: 24,
-    width: "100%",
-  },
-  metricBox: {
-    flex: 1,
-    backgroundColor: "#fff",
-    marginHorizontal: 6,
-    borderRadius: 12,
-    alignItems: "center",
-    padding: 16,
-    shadowColor: "#000",
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
-  metricLabel: { fontSize: 14, color: "#333", marginTop: 8 },
-  metricValue: { fontSize: 16, fontWeight: "600", marginTop: 4, color: "#444" },
-
-  buttonsContainer: {
-    width: "100%",
-    alignItems: "center",
-  },
-  bigButton: {
-    width: 328,
-    height: 140,
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    marginBottom: 16,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
-  bigButtonText: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#007AFF",
-    marginTop: 12,
-  },
+  name: { fontSize: 22, fontWeight: '700', color: colors.ink, textAlign: 'right' },
+  fact: { flexDirection: 'row-reverse', justifyContent: 'space-between', paddingBottom: 12 },
+  factLine: { borderBottomWidth: 1, borderBottomColor: colors.line },
+  label: { fontSize: 16, color: colors.quiet },
+  value: { fontSize: 16, fontWeight: '700', color: colors.text },
+  links: { flexDirection: 'row-reverse', gap: 14 },
+  link: { flex: 1, alignItems: 'center', gap: 10, backgroundColor: '#fff', borderRadius: 16, borderWidth: 1, borderColor: colors.line, paddingVertical: 26 },
+  linkText: { fontSize: 16, fontWeight: '700', color: colors.ink },
 });

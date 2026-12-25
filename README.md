@@ -12,99 +12,25 @@ The live demo is a website that uses this project's API. The phone app below is 
 
 `cd Medlog-API` then `docker compose up --build`. No Supabase or DrugBank needed. See [docs/local-setup.md](docs/local-setup.md) for the demo accounts, settings and tests.
 
-## 🚀 Quick Start Guide (How to Run)
+## 📱 The phone app
 
-To run the project, you need two terminals open (one for the Backend, one for the Frontend).
+| Today's doses, for you or a relative | Blood pressure over a week | Medicines that may clash |
+| --- | --- | --- |
+| <img src="docs/images/app-home.jpg" width="250" alt="Home page with today's doses, one marked as taken"> | <img src="docs/images/app-blood-pressure.jpg" width="250" alt="Chart of a week of blood pressure readings"> | <img src="docs/images/app-interactions.jpg" width="250" alt="Warnings for warfarin with aspirin and with paracetamol"> |
 
-### 1️⃣ Start the Backend (.NET)
+The pictures show the app in a browser with made-up demo data.
 
-1.  Open a terminal in VS Code.
-    
-2.  Navigate to the API project folder:
-    
-    ```
-    cd Medlog-API/src/Medlog.Api
-    
-    ```
-    
-3.  Run the server:
-    
-    ```
-    dotnet run
-    
-    ```
-    
-    _Wait until you see: `▶ 9. Run`_
-    
+### Run it
 
-### 2️⃣ Start the Frontend (Mobile App)
-
-1.  Open a **new** terminal (or split the current one).
-    
-2.  Navigate to the mobile app folder:
-    
-    ```
-    cd Medlog
-    
-    ```
-    
-3.  Start the Expo server (clearing cache):
-    
-    ```
-    npx expo start -c
-    
-    ```
-    
-4.  Scan the QR code with your **Camera** app on your phone.
-    
-    -   Note: You need to have `Expo Go` app on your phone in order to open our app.
-    
-
-## ⚙️ Configuration (Important!)
-
-If the mobile app cannot connect to the backend (Network Error):
-
-1.  **Find your Computer IP:**
-    
-    -   Windows: Run `ipconfig` in a terminal.
-        
-    -   Mac: Run `ifconfig`.
-        
-    -   Look for your IPv4 address (e.g., `192.168.1.15`).
-        
-2.  **Update the IP in the code:**
-    
-    -   Open `Medlog/services/api.js`.
-        
-    -   Update `DEFAULT_DEV` with your IP:
-        
-        ```
-        const DEFAULT_DEV = "[http://192.168.1.15:5033](http://192.168.1.15:5033)"; // <-- Put your IP here
-        
-        ```
-        
-
-## 🛠 First Time Setup
-
-If you just cloned this repository for the first time, run these commands once before starting:
-
-**Backend Setup:**
-
-```
-cd Medlog-API
-dotnet restore
-
-```
-
-_Note: You need the .NET 10 SDK and a few settings, listed in [docs/local-setup.md](docs/local-setup.md)._
-
-**Frontend Setup:**
+You need [Node.js](https://nodejs.org) 22 and the API running as above.
 
 ```
 cd Medlog
-npm install
-
+npm ci
+npm start
 ```
+
+Scan the QR code with Expo Go, or press `w` to open it in a browser. [Medlog/README.md](Medlog/README.md) has the demo accounts, how a phone reaches the API, and where things are in the code.
 
 ## 📁 Project Structure
 

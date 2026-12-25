@@ -1,6 +1,5 @@
-import React from "react";
-import VitalsBloodPressureGraphScreen from "../../screens/vitals-bloodpressuregraphScreen";
+import ReadingsChartScreen from '../../screens/ReadingsChartScreen';
 
 export default function Route() {
-  return <VitalsBloodPressureGraphScreen />;
+  return <ReadingsChartScreen type="BloodPressure" />;
 }

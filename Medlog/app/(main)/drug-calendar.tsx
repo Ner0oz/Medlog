@@ -1,3 +1,1 @@
-// app/drug-calendar.tsx
-import DrugCalendarScreen from "../../screens/DrugCalendarScreen";
-export default DrugCalendarScreen;
+export { default } from '../../screens/DrugCalendarScreen';
