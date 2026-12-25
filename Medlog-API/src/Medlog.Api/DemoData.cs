@@ -1,10 +1,8 @@
 using Medlog.Application.Auth.Commands;
 using Medlog.Application.Auth.DTOs;
-using Medlog.Application.Common;
 using Medlog.Domain.Entities;
-using Medlog.Domain.Enums;
+using Medlog.Infrastructure.Demo;
 using Medlog.Infrastructure.Persistence;
-using Medlog.Infrastructure.Schedules;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,7 +24,7 @@ public static class DemoData
         if (await db.Users.AnyAsync(u => u.Email == PatientEmail, ct)) return;
 
         var mediator = services.GetRequiredService<IMediator>();
-        var schedules = services.GetRequiredService<ScheduleService>();
+        var samples = services.GetRequiredService<SampleRecord>();
 
         // One transaction, so a failed start never leaves half of the demo behind.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -38,36 +36,10 @@ public static class DemoData
 
         var subjectId = await db.Subjects.Where(s => s.AccountUserId == patient.User.Id).Select(s => s.Id).SingleAsync(ct);
         db.SubjectAccess.Add(new SubjectAccess(relative.User.Id, subjectId, "editor", "mother"));
-        db.SubjectMetrics.Add(new SubjectMetrics
-        {
-            SubjectId = subjectId, HeightCm = 162, WeightKg = 74, HasDiabetes = true, HasHighBp = true,
-        });
-
         if (mawidPatientId is { } mawidId)
             (await db.Users.SingleAsync(u => u.Id == patient.User.Id, ct)).LinkToMawid(mawidId);
 
-        var today = Riyadh.Today;
-        await schedules.QuickCreateAsync(subjectId, "Asia/Riyadh", "Metformin", "500 mg", "With food",
-            ["08:00", "20:00"], [], today, null, ct);
-        await schedules.QuickCreateAsync(subjectId, "Asia/Riyadh", "Warfarin", "5 mg", "Same time every day",
-            ["18:00"], [], today, null, ct);
-
-        for (var daysAgo = 13; daysAgo >= 0; daysAgo--)
-        {
-            var time = DateTime.UtcNow.AddDays(-daysAgo).AddHours(-1);
-            db.Vitals.Add(new Vital
-            {
-                Id = Guid.NewGuid(), SubjectId = subjectId, Type = VitalType.BloodPressure, Unit = "mmHg",
-                Value1 = 132 + daysAgo % 5 * 3, Value2 = 82 + daysAgo % 4 * 2, Value3 = 72 + daysAgo % 6, RecordedAt = time,
-            });
-            db.Vitals.Add(new Vital
-            {
-                Id = Guid.NewGuid(), SubjectId = subjectId, Type = VitalType.BloodSugar, Unit = "mg/dL",
-                Value1 = 118 + daysAgo % 7 * 4, RecordedAt = time,
-            });
-        }
-
-        await db.SaveChangesAsync(ct);
+        await samples.AddAsync(subjectId, ct);
         await transaction.CommitAsync(ct);
     }
 

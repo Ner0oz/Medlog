@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using Medlog.Application.Clinic;
 using Medlog.Application.Common;
 using Medlog.Domain.Abstractions.Services;
@@ -78,7 +77,7 @@ public sealed class ClinicService(MedlogDbContext db, IInteractionService intera
             .ToListAsync(ct);
 
         return items.Select(i => new ClinicMedication(
-            i.Medication!.Name, i.Medication.Dosage, i.Medication.Instructions, ReadTimes(i.RuleJson),
+            i.Medication!.Name, i.Medication.Dosage, i.Medication.Instructions, ScheduleService.ReadRule(i.RuleJson).Times,
             i.StartDate, i.EndDate, i.Medication.PrescribedBy)).ToList();
     }
 
@@ -92,16 +91,6 @@ public sealed class ClinicService(MedlogDbContext db, IInteractionService intera
 
     private async Task<Guid> GetSubjectIdAsync(Guid userId, CancellationToken ct) =>
         await db.Subjects.Where(s => s.AccountUserId == userId && s.Type == "self").Select(s => s.Id).SingleAsync(ct);
-
-    // The rule is free-form JSON, and older rows may not have times.
-    private static IReadOnlyList<string> ReadTimes(string ruleJson)
-    {
-        using var rule = JsonDocument.Parse(ruleJson);
-        return rule.RootElement.ValueKind == JsonValueKind.Object
-            && rule.RootElement.TryGetProperty("times", out var times) && times.ValueKind == JsonValueKind.Array
-                ? times.EnumerateArray().Where(t => t.ValueKind == JsonValueKind.String).Select(t => t.GetString()!).ToList()
-                : [];
-    }
 
     private static void Validate(PrescribeRequest request)
     {

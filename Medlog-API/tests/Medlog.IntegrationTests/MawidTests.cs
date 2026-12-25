@@ -2,8 +2,11 @@ using System.Net;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using Medlog.Api;
+using Medlog.Infrastructure.Schedules;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Shouldly;
@@ -16,10 +19,12 @@ public sealed class MawidTests(ApiFixture fixture) : ApiTest(fixture)
     private readonly Guid _mawidId = Guid.NewGuid();
 
     private static string Token(
-        Guid mawidId, string audience, string? doctor = null, string key = ApiFixture.MawidKey, string issuer = "mawid-api", int minutes = 5)
+        Guid mawidId, string audience, string? doctor = null, string key = ApiFixture.MawidKey, string issuer = "mawid-api", int minutes = 5,
+        DateTimeOffset? demoExpires = null)
     {
         var claims = new List<Claim> { new("sub", mawidId.ToString()), new("name", "Noura Al Test") };
         if (doctor is not null) claims.Add(new Claim("doctor", doctor));
+        if (demoExpires is { } demo) claims.Add(new Claim("demo_expires", $"{demo.ToUnixTimeSeconds()}"));
         var expires = DateTime.UtcNow.AddMinutes(minutes);
         return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
@@ -182,6 +187,48 @@ public sealed class MawidTests(ApiFixture fixture) : ApiTest(fixture)
         refused.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         JsonDocument.Parse(await refused.Content.ReadAsStringAsync(Cancellation)).RootElement
             .GetProperty("notChecked").EnumerateArray().ShouldHaveSingleItem().GetString().ShouldBe("Madeupicillin");
+    }
+
+    [Fact]
+    public async Task A_demo_visitor_starts_with_sample_data_and_is_deleted_when_time_is_up()
+    {
+        var visit = Token(_mawidId, "medlog-visit", "Dr Huda", demoExpires: DateTimeOffset.UtcNow.AddMinutes(-1));
+        var records = await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ => await ReadAsync(await GetAsync("/clinic/record", visit))));
+        foreach (var record in records)
+        {
+            record.GetProperty("medications").GetArrayLength().ShouldBe(2);
+            record.GetProperty("bloodPressure").GetArrayLength().ShouldBe(14);
+        }
+
+        var other = await SignUpAsync();
+        await WithDatabaseAsync(async db =>
+        {
+            (await HourlyJob.DeleteExpiredDemosAsync(db, Cancellation)).ShouldBe(1);
+            (await db.Users.AnyAsync(u => u.MawidUserId == _mawidId, Cancellation)).ShouldBeFalse();
+        });
+        (await GetAsync("/profile", other.Token)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Ongoing_medicines_keep_getting_doses_and_finished_ones_do_not()
+    {
+        await ReadAsync(await PrescribeAsync(Prescription("Metformin", days: null)));
+        await ReadAsync(await PrescribeAsync(Prescription("Paracetamol", acceptWarnings: true, days: 3)));
+        var before = await GetDoseTimesAsync();
+
+        await WithDatabaseAsync(async db =>
+        {
+            // As if ten days had passed without any doses being planned.
+            var limit = DateTimeOffset.UtcNow.AddDays(4);
+            await db.Doses.Where(d => d.PlannedAt > limit && d.ScheduleItem!.Medication!.PrescribedBy != null
+                && db.Users.Any(u => u.MawidUserId == _mawidId && db.Subjects.Any(s => s.Id == d.SubjectId && s.AccountUserId == u.Id)))
+                .ExecuteDeleteAsync(Cancellation);
+        });
+        (await GetDoseTimesAsync()).Count.ShouldBeLessThan(before.Count);
+
+        await using var scope = Fixture.Factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ScheduleService>().TopUpDosesAsync(Cancellation);
+        (await GetDoseTimesAsync()).ShouldBe(before);
     }
 
     [Fact]

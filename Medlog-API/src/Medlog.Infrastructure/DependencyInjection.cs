@@ -59,6 +59,7 @@ services.AddDbContext<MedlogDbContext>((sp, opt) =>
     services.AddScoped<ScheduleService>();
     services.AddScoped<VitalService>();
     services.AddScoped<Medlog.Infrastructure.Mawid.MawidAccounts>();
+    services.AddScoped<Medlog.Infrastructure.Demo.SampleRecord>();
     services.AddScoped<Medlog.Infrastructure.Clinic.ClinicService>();
 
 

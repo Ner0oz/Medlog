@@ -232,6 +232,54 @@ public sealed class ScheduleService
         return new QuickCreateResult(schedule.Id, item.Id, medication.Id, generated);
     }
 
+    /// <summary>
+    /// Plans more doses for medicines without a near end date. New ones only cover the next 14 days,
+    /// so without this an ongoing medicine would quietly stop reminding.
+    /// </summary>
+    public async Task<int> TopUpDosesAsync(CancellationToken ct)
+    {
+        var soon = DateTimeOffset.UtcNow.AddDays(7);
+        var soonDate = DateOnly.FromDateTime(soon.UtcDateTime);
+        var added = 0;
+        var last = Guid.Empty;
+        while (true)
+        {
+            var batch = await _db.ScheduleItems.AsNoTracking()
+                .Where(i => i.Id.CompareTo(last) > 0 && i.Schedule!.Active && (i.EndDate == null || i.EndDate > soonDate))
+                .Where(i => !i.Doses.Any(d => d.PlannedAt > soon))
+                .OrderBy(i => i.Id)
+                .Take(100)
+                .Select(i => new { i.Id, i.RuleJson, i.StartDate, i.EndDate, i.Schedule!.SubjectId, i.Schedule.Timezone })
+                .ToListAsync(ct);
+            if (batch.Count == 0) return added;
+
+            foreach (var item in batch)
+            {
+                var (times, days) = ReadRule(item.RuleJson);
+                if (times.Count == 0) continue;
+                added += await GenerateUpcomingDosesAsync(
+                    item.SubjectId, item.Timezone ?? "Asia/Riyadh", item.Id, times, days,
+                    item.StartDate ?? DateOnly.MinValue, item.EndDate, skipPast: true, ct);
+            }
+
+            _db.ChangeTracker.Clear();
+            last = batch[^1].Id;
+        }
+    }
+
+    /// <summary>The rule is free-form JSON, and older rows may not have times.</summary>
+    public static (IReadOnlyList<string> Times, IReadOnlyList<string> Days) ReadRule(string ruleJson)
+    {
+        using var rule = JsonDocument.Parse(ruleJson);
+        return (ReadList("times"), ReadList("daysOfWeek"));
+
+        List<string> ReadList(string name) =>
+            rule.RootElement.ValueKind == JsonValueKind.Object
+            && rule.RootElement.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array
+                ? list.EnumerateArray().Where(t => t.ValueKind == JsonValueKind.String).Select(t => t.GetString()!).ToList()
+                : [];
+    }
+
     // =========================================================
     // Helpers — QuickCreate parts
     // =========================================================

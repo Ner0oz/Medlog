@@ -87,7 +87,7 @@ public static class MedlogSignIn
         // A separate scope, because CurrentUser remembers its first answer and nobody is signed in yet.
         await using var scope = context.HttpContext.RequestServices.CreateAsyncScope();
         var userId = await scope.ServiceProvider.GetRequiredService<MawidAccounts>().GetOrCreateUserIdAsync(
-            mawidUserId, context.Principal.FindFirstValue("name"), context.HttpContext.RequestAborted);
+            mawidUserId, context.Principal.FindFirstValue("name"), ReadDemoExpiry(context.Principal), context.HttpContext.RequestAborted);
 
         List<Claim> claims = [new(ClaimTypes.NameIdentifier, userId.ToString())];
         if (context.Principal.FindFirstValue(DoctorClaim) is { Length: > 0 } doctor)
@@ -95,6 +95,10 @@ public static class MedlogSignIn
 
         context.Principal = new ClaimsPrincipal(new ClaimsIdentity(claims, context.Scheme.Name));
     }
+
+    // Only Mawid can set this: the token is signed.
+    private static DateTimeOffset? ReadDemoExpiry(ClaimsPrincipal principal) =>
+        long.TryParse(principal.FindFirstValue("demo_expires"), out var seconds) ? DateTimeOffset.FromUnixTimeSeconds(seconds) : null;
 
     private static string? ReadKey(IConfiguration configuration, string name)
     {
