@@ -10,7 +10,8 @@ namespace Medlog.Infrastructure.Demo;
 public sealed class SampleRecord(MedlogDbContext db, ScheduleService schedules)
 {
     /// <summary>Run this inside a transaction.</summary>
-    public async Task AddAsync(Guid subjectId, CancellationToken ct)
+    /// <param name="shift">Added to the readings, so two people don't get the same ones.</param>
+    public async Task AddAsync(Guid subjectId, CancellationToken ct, int shift = 0)
     {
         db.SubjectMetrics.Add(new SubjectMetrics
         {
@@ -28,12 +29,12 @@ public sealed class SampleRecord(MedlogDbContext db, ScheduleService schedules)
             db.Vitals.Add(new Vital
             {
                 Id = Guid.NewGuid(), SubjectId = subjectId, Type = VitalType.BloodPressure, Unit = "mmHg",
-                Value1 = 132 + daysAgo % 5 * 3, Value2 = 82 + daysAgo % 4 * 2, Value3 = 72 + daysAgo % 6, RecordedAt = time,
+                Value1 = 132 + shift + daysAgo % 5 * 3, Value2 = 82 + daysAgo % 4 * 2, Value3 = 72 + daysAgo % 6, RecordedAt = time,
             });
             db.Vitals.Add(new Vital
             {
                 Id = Guid.NewGuid(), SubjectId = subjectId, Type = VitalType.BloodSugar, Unit = "mg/dL",
-                Value1 = 118 + daysAgo % 7 * 4, RecordedAt = time,
+                Value1 = 118 + shift + daysAgo % 7 * 4, RecordedAt = time,
             });
         }
 

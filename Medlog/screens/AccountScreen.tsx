@@ -14,6 +14,7 @@ import { changeAvatar, removeAvatar } from '../services/avatars';
 import { createLinkCode } from '../services/dependents';
 import { askToConfirm, showMessage } from '../services/dialogs';
 import { getReminderSettings, saveReminderSettings, planReminders, type ReminderSettings } from '../services/reminders';
+import { IS_DEMO } from '../services/server';
 import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
 import { formatTime } from '../utils/dates';
 
@@ -25,7 +26,7 @@ export default function AccountScreen() {
   const name = [user?.firstName, user?.lastName].filter(Boolean).join(' ');
 
   const signOut = async () => {
-    if (await askToConfirm({ title: 'تسجيل الخروج', message: 'ستُمسح بياناتك من هذا الجهاز وتبقى محفوظة في حسابك.', confirm: 'تسجيل الخروج', destructive: true })) await logout();
+    if (await askToConfirm({ title: 'تسجيل الخروج', message: IS_DEMO ? 'سينتهي هذا العرض، ويمكنك بدء عرض جديد متى شئت.' : 'ستُمسح بياناتك من هذا الجهاز وتبقى محفوظة في حسابك.', confirm: 'تسجيل الخروج', destructive: true })) await logout();
   };
 
   return (
@@ -74,10 +75,11 @@ function Picture({ subjectId }: { subjectId: string | null }) {
   return (
     <View style={styles.pictureRow}>
       <Image source={uri ? { uri } : AVATAR} style={styles.picture} />
-      <View style={{ flex: 1, gap: 8 }}>
+      {/* Demos have nowhere to keep pictures. */}
+      {!IS_DEMO && <View style={{ flex: 1, gap: 8 }}>
         <Button kind="plain" label="تغيير الصورة" busy={busy} disabled={!subjectId} onPress={change} />
         {!!uri && <Button kind="plain" label="إزالة الصورة" disabled={busy} onPress={remove} />}
-      </View>
+      </View>}
     </View>
   );
 }

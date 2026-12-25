@@ -111,6 +111,7 @@ builder.AddSignIn();
 builder.Services.AddHostedService<HourlyJob>();
 builder.Services.AddHealthChecks().AddDbContextCheck<Medlog.Infrastructure.Persistence.MedlogDbContext>("database");
 
+builder.Services.AddDemoRateLimit();
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 
 Console.WriteLine("▶ 6. Build app");
@@ -128,6 +129,7 @@ app.UseSwagger();
 app.UseSwaggerUI();
 
 app.UseCors();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 

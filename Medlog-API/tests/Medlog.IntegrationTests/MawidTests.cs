@@ -192,7 +192,7 @@ public sealed class MawidTests(ApiFixture fixture) : ApiTest(fixture)
     [Fact]
     public async Task A_demo_visitor_starts_with_sample_data_and_is_deleted_when_time_is_up()
     {
-        var visit = Token(_mawidId, "medlog-visit", "Dr Huda", demoExpires: DateTimeOffset.UtcNow.AddMinutes(-1));
+        var visit = Token(_mawidId, "medlog-visit", "Dr Huda", demoExpires: DateTimeOffset.UtcNow.AddHours(1));
         var records = await Task.WhenAll(Enumerable.Range(0, 4).Select(async _ => await ReadAsync(await GetAsync("/clinic/record", visit))));
         foreach (var record in records)
         {
@@ -203,7 +203,9 @@ public sealed class MawidTests(ApiFixture fixture) : ApiTest(fixture)
         var other = await SignUpAsync();
         await WithDatabaseAsync(async db =>
         {
-            (await HourlyJob.DeleteExpiredDemosAsync(db, Cancellation)).ShouldBe(1);
+            await db.Users.Where(u => u.MawidUserId == _mawidId).ExecuteUpdateAsync(
+                u => u.SetProperty(x => x.DemoExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)), Cancellation);
+            await HourlyJob.DeleteExpiredDemosAsync(db, Cancellation);
             (await db.Users.AnyAsync(u => u.MawidUserId == _mawidId, Cancellation)).ShouldBeFalse();
         });
         (await GetAsync("/profile", other.Token)).StatusCode.ShouldBe(HttpStatusCode.OK);

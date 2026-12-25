@@ -64,3 +64,9 @@ jobs:
       # Fails when something only breaks in the real Android or iPhone app.
       - name: Build the app's code
         run: npx expo export --platform android --platform ios --output-dir dist
+
+      - name: Build the online version
+        run: npx expo export --platform web --output-dir dist-web
+        env:
+          EXPO_PUBLIC_DEMO: "true"
+          EXPO_PUBLIC_API_URL: https://api.example.com

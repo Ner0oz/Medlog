@@ -26,13 +26,20 @@ async function begin(reply: SignInReply): Promise<Profile> {
   // Someone else may have used this phone before.
   await clearPersonalData();
   await writeToken(reply.accessToken);
-  await AsyncStorage.setItem(USER_KEY, JSON.stringify(reply.user));
+  // A demo's address is only a placeholder, so it is never shown.
+  const user = reply.user.email.endsWith('.invalid') ? { ...reply.user, email: '' } : reply.user;
+  await AsyncStorage.setItem(USER_KEY, JSON.stringify(user));
   setApiToken(reply.accessToken);
-  return loadProfile(reply.user.email);
+  return loadProfile(user.email);
 }
 
 export async function login(email: string, password: string) {
   return begin((await api.post<SignInReply>('/auth/login', { email: email.trim(), password })).data);
+}
+
+/** A private demo with made-up people. The server deletes it after a day. */
+export async function startDemo() {
+  return begin((await api.post<SignInReply>('/demo/sessions')).data);
 }
 
 export type NewAccount = { email: string; password: string; firstName: string; lastName: string; dob: string; phone: string };

@@ -23,7 +23,7 @@ public sealed class AccessTests(ApiFixture fixture) : ApiTest(fixture)
 
         endpoints.Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is not null)
             .Select(e => e.RoutePattern.RawText)
-            .ShouldBe(["api/v1/auth/signup", "api/v1/auth/login", "api/v1/interactions/check"], ignoreOrder: true);
+            .ShouldBe(["api/v1/auth/signup", "api/v1/auth/login", "api/v1/demo/sessions", "api/v1/interactions/check"], ignoreOrder: true);
 
         var checkedCount = 0;
         foreach (var endpoint in endpoints.Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is null))
