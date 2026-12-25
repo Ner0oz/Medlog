@@ -1,4 +1,3 @@
-using MediatR;
 using Medlog.Application.Health.DTOs;
 
 namespace Medlog.Application.Health.Commands;
@@ -9,4 +8,4 @@ public sealed record UpsertSubjectMetricsCommand(
     decimal? WeightKg,
     bool? HasDiabetes,
     bool? HasHighBp
-) : IRequest<SubjectMetricsResponse>;
+);

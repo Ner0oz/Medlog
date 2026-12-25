@@ -1,4 +1,3 @@
-using MediatR;
 using Medlog.Application.Profile.DTOs;
 using Medlog.Application.Profile.Queries;
 using Medlog.Domain.Abstractions.Repositories;
@@ -6,7 +5,7 @@ using Medlog.Domain.Abstractions.Services;
 
 namespace Medlog.Application.Profile.Handlers;
 
-public sealed class GetProfileHandler : IRequestHandler<GetProfile, UserProfileDto?>
+public sealed class GetProfileHandler
 {
     private readonly IUserProfileRepository _profiles;
     private readonly ICurrentUser _current;

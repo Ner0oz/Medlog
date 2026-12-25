@@ -1,9 +1,9 @@
 using Medlog.Application.Auth.Commands;
 using Medlog.Application.Auth.DTOs;
+using Medlog.Application.Auth.Handlers;
 using Medlog.Domain.Entities;
 using Medlog.Infrastructure.Demo;
 using Medlog.Infrastructure.Persistence;
-using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace Medlog.Api;
@@ -23,15 +23,15 @@ public static class DemoData
 
         if (await db.Users.AnyAsync(u => u.Email == PatientEmail, ct)) return;
 
-        var mediator = services.GetRequiredService<IMediator>();
+        var signup = services.GetRequiredService<SignupHandler>();
         var samples = services.GetRequiredService<SampleRecord>();
 
         // One transaction, so a failed start never leaves half of the demo behind.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-        var patient = await mediator.Send(new Signup(new SignupRequest(
+        var patient = await signup.Handle(new Signup(new SignupRequest(
             PatientEmail, password, "Sara", "Demo", new DateOnly(1968, 4, 12), "0500000001")), ct);
-        var relative = await mediator.Send(new Signup(new SignupRequest(
+        var relative = await signup.Handle(new Signup(new SignupRequest(
             RelativeEmail, password, "Omar", "Demo", new DateOnly(1995, 9, 3), "0500000002")), ct);
 
         var subjectId = await db.Subjects.Where(s => s.AccountUserId == patient.User.Id).Select(s => s.Id).SingleAsync(ct);

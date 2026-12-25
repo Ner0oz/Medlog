@@ -1,4 +1,3 @@
-using MediatR;
 using Microsoft.Extensions.Logging;
 using Medlog.Application.Auth.Commands;
 using Medlog.Application.Auth.DTOs;
@@ -6,7 +5,9 @@ using Medlog.Application.Common;
 using Medlog.Domain.Abstractions.Repositories;
 using Medlog.Domain.Abstractions.Security;
 
-public sealed class LoginHandler : IRequestHandler<Login, AuthResponse>
+namespace Medlog.Application.Auth.Handlers;
+
+public sealed class LoginHandler
 {
     private readonly IUserRepository _users;
     private readonly IPasswordHasher _hasher;

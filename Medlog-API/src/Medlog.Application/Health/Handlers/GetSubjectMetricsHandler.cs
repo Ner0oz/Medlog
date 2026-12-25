@@ -1,4 +1,3 @@
-using MediatR;
 using Medlog.Application.Health.DTOs;
 using Medlog.Application.Health.Queries;
 using Medlog.Domain.Abstractions.Repositories;
@@ -6,7 +5,7 @@ using Medlog.Domain.Abstractions.Services;
 
 namespace Medlog.Application.Health.Handlers;
 
-public sealed class GetSubjectMetricsHandler : IRequestHandler<GetSubjectMetricsQuery, SubjectMetricsResponse?>
+public sealed class GetSubjectMetricsHandler
 {
     private readonly ISubjectMetricsRepository _repo;
     private readonly ISubjectAccessService _access;
