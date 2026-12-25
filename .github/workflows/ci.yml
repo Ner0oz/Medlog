@@ -35,3 +35,32 @@ jobs:
 
       - name: Build Docker image
         run: docker build --tag medlog-api .
+
+  phone-app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Medlog
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Medlog/package-lock.json
+
+      - run: npm ci
+
+      - name: Check types and style
+        run: |
+          npm run typecheck
+          npm run lint -- --max-warnings 0
+
+      - name: Test
+        run: npm test
+
+      # Fails when something only breaks in the real Android or iPhone app.
+      - name: Build the app's code
+        run: npx expo export --platform android --platform ios --output-dir dist

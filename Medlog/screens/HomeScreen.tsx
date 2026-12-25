@@ -1,604 +1,202 @@
-// app/screens/HomeScreen.tsx
-import React, { useMemo, useState, useEffect, useCallback } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  Image,
-  ImageBackground,
-  FlatList,
-  TouchableOpacity,
-  SafeAreaView,
-  ScrollView,
-  Platform,
-  StatusBar,
-  RefreshControl,
-  Alert,
-} from "react-native";
-import {
-  ensureNotificationPermissions,
-  scheduleLocalNotificationAt,
-  cancelAllScheduledNotifications,
-} from "../services/notifications";
+import { useFocusEffect } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
+import { FlatList, Image, ImageBackground, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useUser } from '../contexts/UserContext';
+import { useAvatar } from '../hooks/useAvatar';
+import { describeError } from '../services/api';
+import { getAvatars } from '../services/avatars';
+import { CANON_TO_REL } from '../services/dependents';
+import { getDependentsCached } from '../services/dependentsCache';
+import { showMessage } from '../services/dialogs';
+import { planReminders } from '../services/reminders';
+import { updateDoseStatus } from '../services/schedules';
+import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
+import { getReminders, type ReminderItem } from '../services/subjects';
+import { getSelectedSubjectId, setSelectedSubjectId } from '../services/subjectSelection';
+import { formatDate, formatTime, ymd } from '../utils/dates';
+import { inArabic, leftToRight } from '../utils/sampleTexts';
 
-import { getInitialLang, setLocale, t } from "../i18n";
-import { useRouter } from "expo-router";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useUser } from "../contexts/UserContext";
-import { bootstrapAuthHeader } from "../services/auth";
-import { getProfile } from "../services/profile";
-import { useAvatarCache } from "../init/AvatarBootGate";
-import { useFocusEffect } from "@react-navigation/native";
-import { on } from '../services/events';
-import { setSelectedSubjectId as saveSelectedSubjectId, getSelectedSubjectId } from '../services/subjectSelection';
-/* ====== Dependents ====== */
-import {
-  CANON_TO_REL,
-  type DependentRow,
-} from "../services/dependents";
-import { cacheMany, cacheAvatarFromApi } from "../services/avatarCache";
-import { getDependentsCached } from "../services/dependentsCache";
+const AVATAR = require('../assets/images/avatar.png');
+const HEADER = require('../assets/images/header-jeddah.jpg');
+const PILL = require('../assets/images/pill.png');
+const SYRUP = require('../assets/images/syrup.png');
+const NEEDLE = require('../assets/images/needle.png');
 
-/* ====== Reminders API ====== */
-import {
-  getReminders,
-  type RemindersResponse,
-} from "../services/subjects";
-import { getSelfSubjectIdCached } from "../services/selfSubjectIdCache";
-import { updateDoseStatus } from "../services/schedules";
+type Person = { id: string; name: string; relation?: string; avatar: string | null };
 
-/* 🖼️ Assets */
-const AVATAR = require("../assets/images/avatar.png");
-const HEADER = require("../assets/images/header-jeddah.jpg");
-const PILL = require("../assets/images/pill.png");
-const SYRUP = require("../assets/images/syrup.png");
-const NEEDLE = require("../assets/images/needle.png");
-
-
-/* ===== Types ===== */
-type DepItem = DependentRow & { localUri: string | null };
-type Chip = {
-  id: string;
-  name: string;
-  subjectId: string | null; // المهم للتبديل
-  localUri: string | null;
-  relationLabel?: string;
-};
-
-type ReminderUI = {
-  id: string;         // doseId
-  title: string;      // medication.name
-  subtitle: string;   // dosage / instructions
-  icon: any;          // icon
-  time: string;       // formatted time (for display)
-  at: Date | null;    // للجدولة
-  status: "pending" | "taken" | "missed" | "skipped";
-};
+function chooseIcon({ name, dosage }: ReminderItem['medication']) {
+  const text = `${name} ${dosage ?? ''}`.toLowerCase();
+  if (/needle|injection|insulin|إبرة|حقن|أنسولين|إنسولين/.test(text)) return NEEDLE;
+  return /syrup|\bml\b|شراب|مل/.test(text) ? SYRUP : PILL;
+}
 
 export default function HomeScreen() {
-  const router = useRouter();
-  const { user, setUser } = useUser() as { user: any; setUser: (u: any) => void };
-  const [selfFileUri, setSelfFileUri] = useState<string | null>(null);
+  const { user } = useUser();
+  const insets = useSafeAreaInsets();
+  const [selfId, setSelfId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [family, setFamily] = useState<Person[]>([]);
+  const selfAvatar = useAvatar(selfId);
 
-  /* ===== i18n ===== */
-  const [lang] = useState<"en" | "ar">(getInitialLang());
-  useEffect(() => { setLocale(lang); }, [lang]);
-  const isRTL = lang === "ar";
+  const [doses, setDoses] = useState<{ of: string; items: ReminderItem[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-
-  /* ===== bootstrap auth + profile ===== */
-  useEffect(() => {
-    (async () => {
-      const token = await AsyncStorage.getItem("auth_token");
-      if (!token) { router.replace("./login"); return; }
-      await bootstrapAuthHeader();
-      if (!user) {
-        try {
-          const p = await getProfile();
-          setUser(p ?? null);
-        } catch (e) {
-          console.warn("Failed to load profile on Home:", e);
-        }
-      }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  /* ===== Subject selection (أنا/التابع) ===== */
-  const [selfSubjectId, setSelfSubjectId] = useState<string | null>(null);
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
-
-  const loadSelfAndSelect = useCallback(async () => {
-    const id = await getSelfSubjectIdCached();
-    setSelfSubjectId(id ?? null);
-    // أول مرة نعتمد نفسك كمختار
-    setSelectedSubjectId((prev) => prev ?? (id ?? null));
-  }, []);
-
-  
-
-  useEffect(() => { loadSelfAndSelect(); }, [loadSelfAndSelect]);
-
-  useEffect(() => {
-  if (!selfSubjectId) return;
-  const unsub = on('avatar:changed', async ({ subjectId }) => {
-    if (subjectId !== selfSubjectId) return;
-    const uri = await cacheAvatarFromApi(selfSubjectId, { force: true }); // force re-fetch
-    setSelfFileUri(uri ?? null);
-  });
-  return unsub;
-}, [selfSubjectId]);
-
-// Optional: also force-refresh when screen gains focus
-useFocusEffect(
-  useCallback(() => {
-    let cancelled = false;
-    (async () => {
-      if (!selfSubjectId) return;
-      const uri = await cacheAvatarFromApi(selfSubjectId, { force: true });
-      if (!cancelled) setSelfFileUri(uri ?? null);
-    })();
-    return () => { cancelled = true; };
-  }, [selfSubjectId])
-);
-
-// Also refresh self avatar whenever selfSubjectId changes (not only on focus)
-useEffect(() => {
-  let canceled = false;
-  (async () => {
-    if (!selfSubjectId) return;
-    const uri = await cacheAvatarFromApi(selfSubjectId);
-    if (!canceled) setSelfFileUri(uri ?? null);
-  })();
-  return () => { canceled = true; };
-}, [selfSubjectId]);
-
-  // Always convert self avatar to a *local file* (stable, non-expiring)
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      if (!selfSubjectId) { setSelfFileUri(null); return; }
-      try {
-        const uri = await cacheAvatarFromApi(selfSubjectId); // downloads to file:// and caches
-        if (!cancelled) setSelfFileUri(uri ?? null);
-      } catch {
-        if (!cancelled) setSelfFileUri(null);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [selfSubjectId]);
-
-  /* ===== Dependents strip state ===== */
-  const [deps, setDeps] = useState<DepItem[]>([]);
-  const [refreshingDeps, setRefreshingDeps] = useState(false);
-
-  const loadDependents = useCallback(async (force = false) => {
+  // Runs whenever the screen opens, so new medicines and family members show up without restarting the app.
+  const load = useCallback(async () => {
     try {
-      const rows = await getDependentsCached(force);
-      const ids = rows.map(r => r.id);
-      const uriMap = await cacheMany(ids);
-      setDeps(rows.map(r => ({ ...r, localUri: uriMap[r.id] ?? null })));
+      const self = await getSelfSubjectIdCached();
+      const rows = await getDependentsCached(true);
+      const saved = await getSelectedSubjectId();
+      const pictures = await getAvatars(rows.map((r) => r.id));
+      setSelfId(self);
+      setFamily(rows.map((r) => ({ id: r.id, name: r.name, relation: CANON_TO_REL[r.relation], avatar: pictures[r.id] })));
+      // The chosen person may have been unlinked on another screen.
+      setSelectedId(saved && rows.some((r) => r.id === saved) ? saved : self);
+      setError(null);
     } catch (e) {
-      console.warn("[Home] getDependentsCached failed", e);
-      setDeps([]);
+      setError(describeError(e));
     }
   }, []);
 
-  useEffect(() => { loadDependents(true); }, [loadDependents]);
-
-  const onRefreshDeps = useCallback(async () => {
-    setRefreshingDeps(true);
-    await loadDependents(true);
-    setRefreshingDeps(false);
-  }, [loadDependents]);
-
-useFocusEffect(
-  useCallback(() => {
-    let cancelled = false;
-    (async () => {
-      if (cancelled) return;
-      await loadDependents(true); // ← force = true to bypass MEMO
-    })();
-    return () => { cancelled = true; };
-  }, [loadDependents])
-);
-
-  const chips: Chip[] = useMemo(() => {
-    const selfChip: Chip = {
-      id: "self",
-      name: lang === "ar" ? "حسابي" : "Me",
-      subjectId: selfSubjectId, // أهم شيء
-      localUri: selfFileUri ?? null,
-    };
-    const rest: Chip[] = deps.map(d => ({
-      id: d.id,
-      name: d.name,
-      subjectId: (d as any).subjectId ?? d.id, // في حال ما كانت موجودة نستخدم id كحل مؤقت
-      localUri: d.localUri,
-      relationLabel: CANON_TO_REL[d.relation],
-    }));
-    return [selfChip, ...rest];
-  }, [deps, selfFileUri, lang, selfSubjectId]);
-
-  /* ===== Reminders state ===== */
-  const [items, setItems] = useState<ReminderUI[]>([]);
-  const [loadingReminders, setLoadingReminders] = useState(false);
-
-  const todayYmd = () => {
-    const d = new Date();
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  };
-
-  // تحويل نص التاريخ القادم من API إلى Date (نجرّب المحلي أول)
-  const parsePlannedDate = (localStr?: string, utcStr?: string): Date | null => {
-    if (localStr) {
-      const m = localStr.match(
-        /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/
-      );
-      if (m) {
-        const [, y, mo, d, hh, mm, ss] = m;
-        const dt = new Date(
-          Number(y),
-          Number(mo) - 1,
-          Number(d),
-          Number(hh),
-          Number(mm),
-          ss ? Number(ss) : 0,
-          0
-        );
-        if (!isNaN(dt.getTime())) return dt;
-      }
-    }
-    if (utcStr) {
-      const iso = new Date(utcStr);
-      if (!isNaN(iso.getTime())) return iso;
-    }
-    return null;
-  };
-
-  // للعرض فقط
-  const formatToLocaleTime = (source: string) => {
-    // نحاول كلوكال أولاً
-    const parsedLocal = parsePlannedDate(source, undefined);
-    const date = parsedLocal ?? new Date(source);
-    if (isNaN(date.getTime())) return source || "";
-
-    if (lang === "ar") {
-      let h = date.getHours();
-      const min = String(date.getMinutes()).padStart(2, "0");
-      const ap = h < 12 ? "صباحًا" : "مساءً";
-      h = h % 12; if (h === 0) h = 12;
-      const toAr = (s: string) =>
-        s.replace(/0/g, "٠").replace(/1/g, "١").replace(/2/g, "٢").replace(/3/g, "٣")
-         .replace(/4/g, "٤").replace(/5/g, "٥").replace(/6/g, "٦").replace(/7/g, "٧")
-         .replace(/8/g, "٨").replace(/9/g, "٩");
-      return `${toAr(String(h))}:${toAr(min)} ${ap}`;
-    }
-    return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true }).format(date);
-  };
-
-  const chooseIcon = (name: string, dosage?: string) => {
-    const n = (name || "").toLowerCase();
-    if (n.includes("syrup")) return SYRUP;
-    if (n.includes("needle") || n.includes("injection")) return NEEDLE;
-    if ((dosage || "").toLowerCase().includes("ml")) return SYRUP;
-    if ((dosage || "").toLowerCase().includes("mg")) return PILL;
-    return PILL;
-  };
-
-  /** تحميل التذكيرات (للـ subjectId المحدد) + إعادة جدولة الإشعارات */
-  const loadReminders = useCallback(async (explicitSubjectId?: string) => {
-    setLoadingReminders(true);
+  const loadDoses = useCallback(async (of: string) => {
     try {
-      const sid = explicitSubjectId ?? selectedSubjectId ?? selfSubjectId;
-      if (!sid) {
-        setItems([]);
-        await cancelAllScheduledNotifications();
-        setLoadingReminders(false);
-        return;
-      }
-
-      const resp: RemindersResponse = await getReminders({ subjectId: sid, date: todayYmd() });
-
-      const mapped: ReminderUI[] = (resp.reminders || []).map((r) => {
-        const title = r.medication?.name || (lang === "ar" ? "دواء" : "Medication");
-        const sub = r.medication?.dosage?.trim()
-          ? r.medication.dosage.trim()
-          : r.medication?.instructions?.trim() ?? "";
-        const at = parsePlannedDate(r.plannedAtLocal, r.plannedAtUtc);
-
-        return {
-          id: r.doseId,
-          title,
-          subtitle: sub,
-          icon: chooseIcon(title, sub),
-          time: formatToLocaleTime(r.plannedAtLocal || r.plannedAtUtc),
-          at,
-          status: r.status,
-        };
-      });
-
-      setItems(mapped);
-
-      // ✨ جدولة إشعارات الجرعات القادمة لهذا الـ subject فقط
-      try {
-        await cancelAllScheduledNotifications();
-        const now = new Date();
-
-        await Promise.all(
-          mapped
-            .filter(m => m.at && m.status !== "taken" && m.at.getTime() > now.getTime())
-            .map(m =>
-              scheduleLocalNotificationAt(
-                m.at as Date,
-                lang === "ar" ? `حان موعد ${m.title}` : `Time to take ${m.title}`,
-                lang === "ar" ? "لا تنسَ أخذ جرعتك الآن." : "Don't forget to take your dose now."
-              )
-            )
-        );
-      } catch (e) {
-        console.warn("Failed to schedule notifications:", e);
-      }
-    } catch (e: any) {
-      console.warn("Failed to load reminders:", e?.message || e);
-      Alert.alert(lang === "ar" ? "خطأ" : "Error",
-                  lang === "ar" ? "تعذر تحميل تذكيرات اليوم." : "Failed to load today's reminders.");
-    } finally {
-      setLoadingReminders(false);
+      const { reminders } = await getReminders({ subjectId: of, date: ymd(new Date()) });
+      setDoses({ of, items: reminders });
+      setError(null);
+    } catch (e) {
+      setError(describeError(e));
     }
-  }, [lang, selectedSubjectId, selfSubjectId]);
+  }, []);
 
-  useEffect(() => {
-  // when dependents change anywhere, reload here
-  const unsub = on('dependents:changed', async ({ deleted }: { deleted?: string[] }) => {
-    // force-refresh cache and UI
-    await loadDependents(true);
+  useFocusEffect(useCallback(() => {
+    void load();
+    planReminders().catch(() => { /* Offline. The doses planned earlier stay in place. */ });
+  }, [load]));
+  useFocusEffect(useCallback(() => { if (selectedId) void loadDoses(selectedId); }, [loadDoses, selectedId]));
+  useEffect(() => { if (selectedId) void setSelectedSubjectId(selectedId); }, [selectedId]);
 
-    // if current selection is gone -> fallback to self
-    if (deleted?.length && selectedSubjectId && deleted.includes(selectedSubjectId)) {
-      const sid = selfSubjectId ?? null;
-      setSelectedSubjectId(sid);
-      await saveSelectedSubjectId(sid); // persist fallback
-      await loadReminders(sid ?? undefined);
-    }
-  });
-  return unsub;
-}, [selectedSubjectId, selfSubjectId, loadDependents, loadReminders]);
+  const refresh = async () => {
+    setRefreshing(true);
+    await load();
+    if (selectedId) await loadDoses(selectedId);
+    setRefreshing(false);
+  };
 
-  // أول تحميل بعد تحديد selfSubjectId
-  useEffect(() => {
-    if (selfSubjectId && selectedSubjectId) { loadReminders(); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selfSubjectId, selectedSubjectId]);
-const isArabicName = (text: string | any[]) => /[\u0600-\u06FF]/.test(String(text));
-  const handleTaken = async (r: ReminderUI) => {
-    if (r.status === "taken") return;
+  const take = async (dose: ReminderItem) => {
     try {
-      await updateDoseStatus({ id: r.id, status: "taken" });
-      setItems(prev => prev.map(x => (x.id === r.id ? { ...x, status: "taken" } : x)));
-      // لا نعيد الجدولة هنا
-    } catch (e: any) {
-      console.warn("Failed to mark taken:", e?.message || e);
-      Alert.alert(lang === "ar" ? "خطأ" : "Error",
-                  lang === "ar" ? "تعذر تحديث حالة الجرعة." : "Failed to update dose status.");
+      await updateDoseStatus({ id: dose.doseId, status: 'taken' });
+      setDoses((all) => all && { ...all, items: all.items.map((d) => (d.doseId === dose.doseId ? { ...d, status: 'taken' } : d)) });
+      planReminders().catch(() => {});
+    } catch (e) {
+      showMessage('خطأ', describeError(e));
     }
   };
 
-  /* ===== Header texts ===== */
-  const formattedDate = useMemo(() => {
-    const locale = lang === "ar" ? "ar-SA" : "en-US";
-    return new Intl.DateTimeFormat(locale, { year: "numeric", month: "long", day: "numeric" }).format(new Date());
-  }, [lang]);
+  const people: Person[] = selfId ? [{ id: selfId, name: 'حسابي', avatar: selfAvatar }, ...family] : [];
+  // Another person's doses must never show under the chosen name while loading.
+  const items = doses && doses.of === selectedId ? doses.items : null;
+  const taken = items?.filter((d) => d.status === 'taken').length ?? 0;
 
-  const displayName = useMemo(() => {
-    const first = user?.firstName;
-    if (first) return [first];
-    return lang === "ar" ? "ضيف" : "Guest";
-  }, [user, lang]);
-
-// At mount, restore the saved selection (fallback to self)
-useEffect(() => {
-  (async () => {
-    const saved = await getSelectedSubjectId();
-    if (saved) setSelectedSubjectId(saved);
-  })();
-}, []);
-
-// When user chooses a chip:
-const onSelectChip = useCallback(async (chip: Chip) => {
-  if (!chip.subjectId) return;
-  setSelectedSubjectId(chip.subjectId);
-  await saveSelectedSubjectId(chip.subjectId);        // <— persist
-  await loadReminders(chip.subjectId);
-}, [loadReminders]);
-
-   const [avatarVer, setAvatarVer] = useState(0);
-   useEffect(() => { if (selfFileUri) setAvatarVer(v => v + 1); }, [selfFileUri]);
-
-   
   return (
-    
-    <SafeAreaView style={styles.safe}>
-      <View style={styles.container}>
-        {Platform.OS === "android" ? <View style={{ height: StatusBar.currentHeight }} /> : null}
-
-        {/* Header */}
-        <ImageBackground source={HEADER} style={styles.headerBg} imageStyle={styles.headerBgImage}>
-          <View style={styles.headerOverlay} />
-          <View style={[styles.headerContent, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
-            <Image
-              key={(selfFileUri ?? 'placeholder') + ''}  // force re-mount when ready
-              source={selfFileUri ? { uri: selfFileUri } : AVATAR}
-              style={styles.profileImage}
-              onError={() => {}}
-            />
-<View style={{ marginStart: isRTL ? 0 : 10, marginEnd: isRTL ? 10 : 0 }}>
-  <Text style={styles.welcomeText}>
-    {isArabicName(displayName) ? "مرحبا" : "Welcome"} {displayName}
-  </Text>
-  <Text style={styles.dateText}>{formattedDate}</Text>
-</View>
-
+    <View style={styles.container}>
+      <ImageBackground source={HEADER} style={[styles.header, { paddingTop: insets.top + 60 }]} resizeMode="cover" imageStyle={styles.headerImage}>
+        <View style={styles.headerShade} />
+        <View style={styles.headerRow}>
+          <Image source={selfAvatar ? { uri: selfAvatar } : AVATAR} style={styles.headerAvatar} />
+          <View>
+            <Text style={styles.welcome}>مرحبًا {user?.firstName ?? ''}</Text>
+            <Text style={styles.date}>{formatDate(new Date())}</Text>
           </View>
-        </ImageBackground>
-
-        {/* Dependents strip */}
-        <View style={styles.familyStrip}>
-          <FlatList
-            data={chips}
-            keyExtractor={(i) => i.id}
-            horizontal
-            inverted={isRTL}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 16 }}
-            ItemSeparatorComponent={() => <View style={{ width: 14 }} />}
-            refreshControl={<RefreshControl refreshing={refreshingDeps} onRefresh={onRefreshDeps} />}
-            extraData={selectedSubjectId}   // ← add this line
-            ListEmptyComponent={
-              <Text style={{ paddingHorizontal: 16, color: "#6C737F" }}>
-                {lang === "ar" ? "لا يوجد تابعون بعد" : "No dependents yet"}
-              </Text>
-            }
-            renderItem={({ item }) => {
-              const isSelected = !!item.subjectId && item.subjectId === selectedSubjectId;
-              return (
-                <TouchableOpacity onPress={() => onSelectChip(item)} activeOpacity={0.8}>
-                  <View style={[styles.familyItem, isSelected && styles.familyItemSelected]}>
-                    <View style={styles.familyAvatarWrap}>
-                      <Image
-                        source={item.localUri ? { uri: item.localUri } : AVATAR}
-                        style={styles.familyAvatar}
-                        onError={() => {}}
-                      />
-                    </View>
-                    <Text style={styles.familyName} numberOfLines={1}>{item.name}</Text>
-                    {!!item.relationLabel && (
-                      <Text style={[styles.familyName, { color: "#6C737F", fontSize: 11 }]} numberOfLines={1}>
-                        {item.relationLabel}
-                      </Text>
-                    )}
-                  </View>
-                </TouchableOpacity>
-              );
-            }}
-          />
         </View>
+      </ImageBackground>
 
-        {/* Title */}
-        <View style={[styles.sectionHeader, { alignItems: isRTL ? "flex-end" : "flex-start" }]}>
-          <Text style={styles.sectionTitle}>{t("todays_reminders")}</Text>
-        </View>
-
-        {/* Reminders list */}
-        <ScrollView
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, alignItems: "center" }}
-          showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={loadingReminders} onRefresh={() => loadReminders()} />}
-        >
-          {items.map((r, idx) => (
-            <View key={r.id} style={[styles.rxCard, { marginTop: idx === 0 ? 0 : 16 }]}>
-              {/* Top row */}
-              <View style={styles.rxTopRow}>
-                <View style={styles.rxIconWrap}>
-                  <Image source={r.icon} style={styles.rxIcon} />
-                </View>
-
-                <View style={[styles.rxTexts, { alignItems: isRTL ? "flex-end" : "flex-start" }]}>
-                  <Text style={styles.rxTitle} numberOfLines={1}>{r.title}</Text>
-                  {!!r.subtitle && <Text style={styles.rxSubtitle} numberOfLines={1}>{r.subtitle}</Text>}
-                </View>
-              </View>
-
-              {/* Divider */}
-              <View style={styles.rxDivider} />
-
-              {/* Bottom row */}
-              <View style={styles.rxBottomRow}>
-                <Text style={styles.rxTime}>{r.time}</Text>
-
-                <TouchableOpacity
-                  style={[styles.rxTakeBtn, r.status === "taken" && styles.rxTakeBtnDone]}
-                  onPress={() => handleTaken(r)}
-                  disabled={r.status === "taken"}
-                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                >
-                  <Text style={styles.rxTakeBtnText} numberOfLines={1} allowFontScaling={false}>
-                    {r.status === "taken" ? (lang === "ar" ? "✓ تم الأخذ" : "✓ Taken") : t("taken")}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ))}
-
-          {!loadingReminders && items.length === 0 && (
-            <Text style={{ marginTop: 12, color: "#6b7280" }}>
-              {lang === "ar" ? "لا توجد تذكيرات اليوم" : "No reminders for today"}
-            </Text>
-          )}
-        </ScrollView>
+      <View style={styles.family}>
+        <FlatList
+          data={people}
+          keyExtractor={(p) => p.id}
+          horizontal
+          inverted
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.familyContent}
+          extraData={selectedId}
+          renderItem={({ item }) => {
+            const chosen = item.id === selectedId;
+            return (
+              <Pressable onPress={() => setSelectedId(item.id)} style={styles.person} accessibilityRole="button" accessibilityState={{ selected: chosen }}>
+                <Image source={item.avatar ? { uri: item.avatar } : AVATAR} style={[styles.personAvatar, chosen && styles.personChosen]} />
+                <Text style={[styles.personName, chosen && styles.personNameChosen]} numberOfLines={1}>{item.name}</Text>
+                {!!item.relation && <Text style={styles.personRelation} numberOfLines={1}>{item.relation}</Text>}
+              </Pressable>
+            );
+          }}
+        />
       </View>
-    </SafeAreaView>
+
+      <ScrollView contentContainerStyle={styles.doses} showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>جرعات اليوم</Text>
+          {!!items?.length && <Text style={styles.progress}>أُخذت {taken} من {items.length}</Text>}
+        </View>
+        {!!error && <Text style={styles.error}>{error}</Text>}
+        {items?.length === 0 && <Text style={styles.empty}>لا توجد جرعات اليوم.</Text>}
+        {items?.map((dose) => {
+          const done = dose.status === 'taken';
+          return (
+            <View key={dose.doseId} style={styles.card}>
+              <Image source={chooseIcon(dose.medication)} style={styles.icon} />
+              <View style={styles.cardText}>
+                <Text style={styles.time}>{formatTime(new Date(dose.plannedAtUtc))}</Text>
+                <Text style={styles.name} numberOfLines={1}>{dose.medication.name}</Text>
+                <Text style={styles.detail} numberOfLines={2}>{[dose.medication.dosage && leftToRight(dose.medication.dosage), inArabic(dose.medication.instructions ?? '')].filter(Boolean).join(' · ')}</Text>
+              </View>
+              <Pressable style={[styles.take, done && styles.taken]} disabled={done} onPress={() => take(dose)} accessibilityRole="button"
+                accessibilityLabel={done ? `تم أخذ ${dose.medication.name}` : `تسجيل أخذ ${dose.medication.name}`}>
+                <Text style={styles.takeText}>{done ? '✓ أُخذت' : 'أخذتها'}</Text>
+              </Pressable>
+            </View>
+          );
+        })}
+      </ScrollView>
+    </View>
   );
 }
 
-const CARD_RADIUS = 16;
-
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#0f0f10" },
-  container: { flex: 1, backgroundColor: "#f7f8fa" },
+  container: { flex: 1, backgroundColor: '#F3F6FA' },
+  header: { justifyContent: 'flex-end', overflow: 'hidden' },
+  headerImage: { width: '100%', height: '100%' },
+  headerShade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(10,30,55,0.42)' },
+  headerRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, padding: 16 },
+  headerAvatar: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: '#fff', backgroundColor: '#fff' },
+  welcome: { color: '#fff', fontSize: 20, fontWeight: '700', textAlign: 'right' },
+  date: { color: '#fff', fontSize: 14, marginTop: 2, textAlign: 'right' },
 
-  // Header
-  headerBg: { height: 180, justifyContent: "flex-end" },
-  headerBgImage: { resizeMode: "cover" },
-  headerOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.25)" },
-  headerContent: { alignItems: "center", padding: 16 },
-  profileImage: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: "#fff" },
-  welcomeText: { color: "#fff", fontSize: 18, fontWeight: "600" },
-  dateText: { color: "#f1f1f1", fontSize: 13, marginTop: 4, opacity: 0.9 },
+  family: { backgroundColor: '#fff', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#E4E9F0' },
+  // On Android and iPhone the strip starts at the right edge, like the text.
+  familyContent: { flexGrow: 1, paddingHorizontal: 16, gap: 16 },
+  person: { width: 72, alignItems: 'center' },
+  personAvatar: { width: 54, height: 54, borderRadius: 27, borderWidth: 3, borderColor: '#E4E9F0', backgroundColor: '#fff' },
+  personChosen: { borderColor: '#007AC2' },
+  personName: { marginTop: 6, fontSize: 13, color: '#374151' },
+  personNameChosen: { color: '#00629C', fontWeight: '700' },
+  personRelation: { fontSize: 12, color: '#5B6675' },
 
-  // Dependents strip
-  familyStrip: { backgroundColor: "#fff", paddingVertical: 12 },
-  familyItem: { width: 66, alignItems: "center" },
-  familyItemSelected: { borderBottomWidth: 3, borderBottomColor: "#0a84ff", paddingBottom: 3 },
-  familyAvatarWrap: {
-    width: 54, height: 54, borderRadius: 27, padding: 2,
-    borderWidth: 2, borderColor: "transparent",
-    backgroundColor: "#f1f5f9", justifyContent: "center", alignItems: "center",
-  },
-  familyAvatar: { width: 46, height: 46, borderRadius: 23 },
-  familyName: { marginTop: 6, fontSize: 12, color: "#333" },
-
-  // Title
-  sectionHeader: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
-  sectionTitle: { fontSize: 18, fontWeight: "700", color: "#1f2937" },
-
-  // Cards
-  rxCard: {
-    width: 327, height: 148, backgroundColor: "#fff",
-    borderRadius: CARD_RADIUS, borderWidth: 1, borderColor: "#e4e4e7",
-    shadowColor: "#000", shadowOpacity: 0.04, shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 }, elevation: 1,
-    paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12,
-  },
-  rxTopRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  rxIconWrap: {
-    width: 72, height: 72, borderRadius: 12, backgroundColor: "#f3f4f6",
-    alignItems: "center", justifyContent: "center",
-  },
-  rxIcon: { width: 72, height: 72, borderRadius: 12, resizeMode: "cover" },
-  rxTexts: { flex: 1 },
-  rxTitle: { fontSize: 18, fontWeight: "700", color: "#111827" },
-  rxSubtitle: { fontSize: 12, color: "#0a84ff", marginTop: 6 },
-  rxDivider: { height: 1, backgroundColor: "#e4e4e7", marginTop: 10, marginBottom: 10 },
-  rxBottomRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 36 },
-  rxTime: { fontSize: 16, color: "#111827", fontWeight: "700" },
-
-  rxTakeBtn: {
-    height: 36, minWidth: 96, paddingHorizontal: 16,
-    backgroundColor: "#0a84ff", borderRadius: 18,
-    alignItems: "center", justifyContent: "center", alignSelf: "center", flexShrink: 0,
-  },
-  rxTakeBtnDone: { backgroundColor: "#22c55e" },
-  rxTakeBtnText: { fontSize: 14, fontWeight: "700", color: "#fff", includeFontPadding: false, textAlignVertical: "center" },
+  doses: { padding: 16, paddingBottom: 32, gap: 12 },
+  titleRow: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'baseline' },
+  title: { fontSize: 20, fontWeight: '700', color: '#0F2644' },
+  progress: { fontSize: 14, color: '#4B5563' },
+  error: { color: '#B91C1C', textAlign: 'right', lineHeight: 22 },
+  empty: { color: '#4B5563', textAlign: 'center', paddingVertical: 24, fontSize: 15 },
+  card: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 16, padding: 12, borderWidth: 1, borderColor: '#E4E9F0' },
+  icon: { width: 60, height: 60, borderRadius: 12 },
+  cardText: { flex: 1, alignItems: 'flex-end' },
+  time: { fontSize: 14, color: '#00629C', fontWeight: '700' },
+  name: { fontSize: 17, fontWeight: '700', color: '#111827', marginTop: 1 },
+  detail: { fontSize: 13, color: '#4B5563', textAlign: 'right', writingDirection: 'rtl' },
+  take: { minHeight: 44, minWidth: 84, paddingHorizontal: 14, borderRadius: 22, backgroundColor: '#007AC2', alignItems: 'center', justifyContent: 'center' },
+  taken: { backgroundColor: '#15803D' },
+  takeText: { color: '#fff', fontWeight: '700', fontSize: 14 },
 });

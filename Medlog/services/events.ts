@@ -4,6 +4,7 @@
 type EventMap = {
   'avatar:changed': { subjectId: string };
   'dependents:changed': { deleted?: string[] };
+  'session:expired': Record<string, never>;
 };
 
 // 2) Listener store as Partial mapped type

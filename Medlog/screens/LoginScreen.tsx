@@ -1,18 +1,13 @@
 import React, { useState } from 'react';
 import {
-  View, Text, Image, TextInput, TouchableOpacity, Dimensions,
+  View, Text, Image, TextInput, TouchableOpacity,
   StyleSheet, KeyboardAvoidingView, Platform, ActivityIndicator
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { api } from '../services/api';
-import { useUser } from "../contexts/UserContext";
-import { getProfile } from "../services/profile";
-import { useAvatarCache } from '../init/AvatarBootGate';
-import { getSelfSubjectIdCached } from '../services/selfSubjectIdCache';
-import { fetchDependents } from '../services/dependents';
-import { cacheAvatarFromApi, cacheMany } from '../services/avatarCache';
+import { useUser } from '../contexts/UserContext';
+import { describeError } from '../services/api';
+import { scale } from '../utils/scale';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -24,77 +19,23 @@ export default function LoginScreen() {
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(false);
 
-const { refreshSelf } = useAvatarCache(); // <-- from your provider
-const { setUser } = useUser();
+  const { login } = useUser();
 
-const handleLogin = async () => {
-  setErr("");
-  if (!email.trim() || !password) {
-    setErr("الرجاء إدخال البريد وكلمة السر.");
-    return;
-  }
-
-  try {
-    setLoading(true);
-
-    // 1) Login
-    const { data } = await api.post("/auth/login", {
-      email: email.trim(),
-      password,
-    });
-
-    const token =
-      data?.accessToken ??
-      data?.token ??
-      data?.jwt ??
-      data?.result?.accessToken ??
-      null;
-
-    if (!token) {
-      console.log("Login response had no token. Body:", data);
-      throw new Error("لم يتم استلام رمز الدخول.");
+  const handleLogin = async () => {
+    setErr('');
+    if (!email.trim() || !password) {
+      setErr('الرجاء إدخال البريد وكلمة السر.');
+      return;
     }
-
-    // 2) Save token
-    await AsyncStorage.setItem("auth_token", String(token));
-    api.defaults.headers.common.Authorization = `Bearer ${token}`;
-
-// 3) Fetch profile and update context
-try {
-  const profile = await getProfile();
-  setUser(profile ?? null);
-} catch (err) {
-  console.warn("Failed to fetch profile after login:", err);
-  setUser(null);
-}
-
-    // 4) Prewarm avatars (self first, then dependents)
-    //    This ensures Home/Services have avatars ready immediately.
+    setLoading(true);
     try {
-  const selfId = await getSelfSubjectIdCached();
-  if (selfId) await cacheAvatarFromApi(selfId, { force: true }); // ensure self avatar cached this session
-
-  const deps = await fetchDependents();
-  await cacheMany(deps.map(d => d.id));                           // cache dependents (TTL guarded)
-} catch (e) {
-  console.warn('[login] warm cache failed', e);
-}
-
-
-    // 5) Redirect
-    router.replace("./home");
-  } catch (e: any) {
-    const msg =
-      e?.response?.data?.error ||
-      e?.response?.data?.message ||
-      e?.message ||
-      "فشل تسجيل الدخول.";
-    setErr(typeof msg === "string" ? msg : "فشل تسجيل الدخول.");
-  } finally {
-    setLoading(false);
-  }
-};
-
+      // The navigation follows the session, so there is nothing to open here.
+      await login(email, password);
+    } catch (e) {
+      setErr(describeError(e, { 400: 'الرجاء إدخال بريد إلكتروني صالح.', 401: 'البريد الإلكتروني أو كلمة السر غير صحيحة.' }));
+      setLoading(false);
+    }
+  };
 
   return (
     <KeyboardAvoidingView
@@ -121,9 +62,11 @@ try {
         <TextInput
           style={styles.input}
           placeholder="name@example.com"
-          placeholderTextColor="#9CA3AF"
+          placeholderTextColor="#6C737F"
           keyboardType="email-address"
           autoCapitalize="none"
+          autoComplete="email"
+          accessibilityLabel="البريد الإلكتروني"
           textAlign="right"
           value={email}
           onChangeText={(v) => {
@@ -138,9 +81,11 @@ try {
         <View style={styles.inputWrapper}>
           <TextInput
             style={[styles.input, { flex: 1, paddingRight: scale(12), paddingLeft: scale(40) }]}
-            placeholder="********"
-            placeholderTextColor="#9CA3AF"
+            placeholder="كلمة السر"
+            placeholderTextColor="#6C737F"
             secureTextEntry={!showPassword}
+            autoComplete="current-password"
+            accessibilityLabel="كلمة السر"
             textAlign="right"
             value={password}
             onChangeText={(v) => {
@@ -164,11 +109,6 @@ try {
           </TouchableOpacity>
         </View>
 
-        {/* Links */}
-        <TouchableOpacity activeOpacity={0.7}>
-          <Text style={styles.forgot}>نسيت كلمة السر؟</Text>
-        </TouchableOpacity>
-
         {/* Error */}
         {err ? <Text style={styles.errorText}>{err}</Text> : null}
 
@@ -179,13 +119,13 @@ try {
           activeOpacity={0.85}
           disabled={loading}
         >
-          {loading ? <ActivityIndicator /> : <Text style={styles.primaryBtnText}>تسجيل الدخول</Text>}
+          {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>تسجيل الدخول</Text>}
         </TouchableOpacity>
 
         {/* Create account */}
         <View style={styles.createRow}>
           <Text style={styles.createHint}>ليس لديك حساب؟</Text>
-          <TouchableOpacity onPress={() => router.push('./register')}>
+          <TouchableOpacity onPress={() => router.push('/register')}>
             <Text style={styles.createLink}>إنشاء حساب</Text>
           </TouchableOpacity>
         </View>
@@ -195,16 +135,13 @@ try {
 }
 
 /* ===== Styles ===== */
-const { width } = Dimensions.get('window');
-const BASE = 375;
-const scale = (n: number) => (width / BASE) * n;
-
 const styles = StyleSheet.create({
   /* Layout */
   container: {
     flex: 1,
     backgroundColor: '#F4F7F9',
-    alignItems: 'center'
+    alignItems: 'center',
+    overflow: 'hidden',
   },
   form: {
     width: '86%',
@@ -261,8 +198,8 @@ const styles = StyleSheet.create({
 
   /* Inputs */
   label: {
-    fontSize: scale(12),
-    color: '#6B7280',
+    fontSize: scale(14),
+    color: '#4B5563',
     textAlign: 'right',
     marginBottom: scale(6)
   },
@@ -274,6 +211,7 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
     paddingHorizontal: scale(12),
     fontSize: scale(14),
+    textAlign: 'right',
     color: '#111827'
   },
   inputWrapper: {
@@ -289,28 +227,21 @@ const styles = StyleSheet.create({
   },
 
   /* Links & Texts */
-  forgot: {
-    color: '#2E86C1',
-    fontSize: scale(12),
-    textAlign: 'right',
-    marginTop: scale(8)
-  },
   createRow: {
     flexDirection: 'row-reverse',
     justifyContent: 'center',
     alignItems: 'center',
     marginTop: scale(10),
-    writingDirection: 'rtl',
   },
   createHint: {
-    color: '#6B7280',
-    fontSize: scale(12),
+    color: '#4B5563',
+    fontSize: scale(14),
     marginLeft: scale(4),
   },
   createLink: {
-    color: '#2E86C1',
+    color: '#00629C',
     fontWeight: '700',
-    fontSize: scale(12),
+    fontSize: scale(14),
     paddingVertical: scale(4),
     paddingHorizontal: scale(4),
   },
@@ -320,7 +251,7 @@ const styles = StyleSheet.create({
     marginTop: scale(16),
     height: scale(48),
     borderRadius: scale(12),
-    backgroundColor: '#2E86C1',
+    backgroundColor: '#007AC2',
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -333,7 +264,7 @@ const styles = StyleSheet.create({
   /* Error text */
   errorText: {
     color: '#DC2626',
-    fontSize: scale(12),
+    fontSize: scale(14),
     marginTop: scale(8),
     textAlign: 'right',
   },

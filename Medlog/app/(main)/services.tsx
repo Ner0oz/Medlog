@@ -1,3 +1,1 @@
-import ServicesScreen from "../../screens/ServicesScreen";
-
-export default ServicesScreen;
+export { default } from '../../screens/ServicesScreen';

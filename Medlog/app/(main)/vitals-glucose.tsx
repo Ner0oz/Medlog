@@ -1,2 +1,5 @@
-import VitalsGlucose from '../../screens/vitals-glucoseScreen';
-export default VitalsGlucose;
+import MeasureScreen from '../../screens/MeasureScreen';
+
+export default function Route() {
+  return <MeasureScreen type="BloodSugar" />;
+}
