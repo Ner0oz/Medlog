@@ -36,7 +36,9 @@ An `appsettings.Local.json` file wins over these, so move it away first if it po
 |---|---|
 | `Jwt:Key` | Required, at least 32 characters. The API does not start without it. |
 | `Database:MigrateOnStart` | Creates or updates the tables on start. Off by default. |
-| `Demo:Seed`, `Demo:Password` | Adds the demo accounts and sample interactions. Off by default. |
+| `Demo:Seed` | Adds the sample interactions. Off by default. |
+| `Demo:Password` | With `Demo:Seed`, also adds the two demo accounts. Never set it on a public address. |
+| `Accounts:Enabled` | Set to `false` to switch off sign-up and login, so people can only come from Mawid. |
 | `Mawid:SigningKey` | Turns on the link with Mawid. At least 32 characters, the same as Mawid's `MedLog:SigningKey`, and different from `Jwt:Key`. |
 | `Demo:MawidPatientId` | Gives the demo patient's record to Mawid's demo patient. |
 | `Supabase:Url`, `Supabase:ServiceKey` | Only for profile pictures. Without them, picture uploads return 503. |
@@ -62,6 +64,10 @@ Every endpoint needs a signed-in user, except sign-up, login and the interaction
 - **Demo visitors** from Mawid's website start with sample data. Their account and data are deleted when the demo ends.
 
 A course gets doses until its last day, up to 90 days. Ongoing medicines get doses for the next 14 days, and an hourly job keeps adding more.
+
+## Hosting
+
+Mawid's `render.yaml` sets up both systems on Render. See [its deployment guide](https://github.com/Ner0oz/mawid-api/blob/main/docs/deployment.md). `GET /health` reports whether the API can reach its database.
 
 ## Tests
 

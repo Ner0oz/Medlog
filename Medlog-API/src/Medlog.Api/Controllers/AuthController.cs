@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Medlog.Api;
 using Medlog.Application.Auth.Commands;
 using Medlog.Application.Auth.DTOs;
 using Medlog.Application.Auth.Handlers;
@@ -7,6 +8,7 @@ using Medlog.Application.Auth.Handlers;
 [ApiController]
 [Route("api/v1/auth")]
 [AllowAnonymous]
+[OwnAccountsOnly]
 public sealed class AuthController(SignupHandler signup, LoginHandler login) : ControllerBase
 {
     [HttpPost("signup")]
