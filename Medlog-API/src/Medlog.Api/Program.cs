@@ -2,7 +2,6 @@
 using System.Text.Json.Serialization;
 using FluentValidation;
 using FluentValidation.AspNetCore;
-using MediatR;
 using Microsoft.Extensions.Logging;
 using Microsoft.OpenApi.Models;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -13,7 +12,6 @@ using Medlog.Domain.Abstractions.Security;
 using Medlog.Infrastructure.Security;
 using Medlog.Application.Auth.Commands;
 using Medlog.Application.Auth.DTOs;
-using Medlog.Application.Interactions.Queries;
 
 Console.WriteLine("▶ 0. Creating builder");
 var builder = WebApplication.CreateBuilder(args);
@@ -84,10 +82,13 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
-// ── MediatR + FluentValidation ────────────────────────────────────────────────
-Console.WriteLine("▶ 3. Add MediatR + FluentValidation");
-builder.Services.AddMediatR(cfg =>
-    cfg.RegisterServicesFromAssembly(typeof(Medlog.Application.Auth.Handlers.SignupHandler).Assembly));
+// ── Request handlers + FluentValidation
+Console.WriteLine("▶ 3. Add handlers + FluentValidation");
+builder.Services.AddScoped<Medlog.Application.Auth.Handlers.SignupHandler>();
+builder.Services.AddScoped<Medlog.Application.Auth.Handlers.LoginHandler>();
+builder.Services.AddScoped<Medlog.Application.Profile.Handlers.GetProfileHandler>();
+builder.Services.AddScoped<Medlog.Application.Health.Handlers.GetSubjectMetricsHandler>();
+builder.Services.AddScoped<Medlog.Application.Health.Handlers.UpsertSubjectMetricsHandler>();
 builder.Services.AddValidatorsFromAssembly(typeof(Medlog.Application.Auth.DTOs.SignupRequest).Assembly);
 
 builder.Services.AddFluentValidationAutoValidation();

@@ -1,7 +1,7 @@
-using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Medlog.Application.Health.DTOs;
+using Medlog.Application.Health.Handlers;
 using Medlog.Application.Health.Queries;
 using Medlog.Application.Health.Commands;
 
@@ -12,13 +12,19 @@ namespace Medlog.Api.Controllers;
 [Authorize]
 public sealed class SubjectMetricsController : ControllerBase
 {
-    private readonly IMediator _mediator;
-    public SubjectMetricsController(IMediator mediator) => _mediator = mediator;
+    private readonly GetSubjectMetricsHandler _get;
+    private readonly UpsertSubjectMetricsHandler _upsert;
+
+    public SubjectMetricsController(GetSubjectMetricsHandler get, UpsertSubjectMetricsHandler upsert)
+    {
+        _get = get;
+        _upsert = upsert;
+    }
 
     [HttpGet]
     public async Task<ActionResult<SubjectMetricsResponse?>> Get(Guid subjectId, CancellationToken ct)
     {
-        var res = await _mediator.Send(new GetSubjectMetricsQuery(subjectId), ct);
+        var res = await _get.Handle(new GetSubjectMetricsQuery(subjectId), ct);
         return Ok(res); // null => 200 with null, adjust to 404 if you prefer
     }
 
@@ -33,7 +39,7 @@ public sealed class SubjectMetricsController : ControllerBase
     [HttpPut]
     public async Task<ActionResult<SubjectMetricsResponse>> Put(Guid subjectId, [FromBody] PutRequest body, CancellationToken ct)
     {
-        var res = await _mediator.Send(new UpsertSubjectMetricsCommand(subjectId, body.HeightCm, body.WeightKg, body.HasDiabetes, body.HasHighBp), ct);
+        var res = await _upsert.Handle(new UpsertSubjectMetricsCommand(subjectId, body.HeightCm, body.WeightKg, body.HasDiabetes, body.HasHighBp), ct);
         return Ok(res);
     }
 }

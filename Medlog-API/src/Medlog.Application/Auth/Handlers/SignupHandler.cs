@@ -1,4 +1,3 @@
-using MediatR;
 using Medlog.Application.Auth.Commands;
 using Medlog.Application.Auth.DTOs;
 using Medlog.Application.Common;
@@ -10,7 +9,7 @@ using Medlog.Domain.Entities;
 
 namespace Medlog.Application.Auth.Handlers;
 
-public sealed class SignupHandler : IRequestHandler<Signup, AuthResponseWithProfile>
+public sealed class SignupHandler
 {
     private readonly IUserRepository _users;
     private readonly IUserProfileRepository _profiles;
