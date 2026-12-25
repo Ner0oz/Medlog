@@ -2,6 +2,12 @@
 
 Medical interaction and vitals tracking application.
 
+**[Try it live](https://mawid-165w.onrender.com)** together with [Mawid](https://github.com/Ner0oz/mawid-api), a clinic appointment system. As the patient you share your medicines and readings for a visit. As the doctor you open them and prescribe, with a warning when medicines may clash. No sign-up. The first visit can take a minute or two, because the free hosting sleeps when idle.
+
+[![A patient's doses, medicines and charts in the live demo](https://raw.githubusercontent.com/Ner0oz/mawid-api/main/docs/images/health.png)](https://mawid-165w.onrender.com)
+
+The live demo is a website that uses this project's API. The phone app below is the team's original senior project.
+
 ## 🐳 Run the API with Docker
 
 `cd Medlog-API` then `docker compose up --build`. No Supabase or DrugBank needed. See [docs/local-setup.md](docs/local-setup.md) for the demo accounts, settings and tests.
