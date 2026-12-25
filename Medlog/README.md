@@ -14,7 +14,7 @@ Sign in with `patient@medlog.example` or `relative@medlog.example` and the passw
 
 ## The online version
 
-The same app also runs in a browser, for visitors who want to try it:
+The same app also runs in a browser, for visitors who want to try it: https://mawid-medlog-app.onrender.com. To build it:
 
 ```
 EXPO_PUBLIC_DEMO=true EXPO_PUBLIC_API_URL=https://api.example.com npx expo export --platform web
