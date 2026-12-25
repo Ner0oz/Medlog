@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
-import { FlatList, Image, ImageBackground, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, ImageBackground, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUser } from '../contexts/UserContext';
 import { useAvatar } from '../hooks/useAvatar';
@@ -141,6 +141,7 @@ export default function HomeScreen() {
           {!!items?.length && <Text style={styles.progress}>أُخذت {taken} من {items.length}</Text>}
         </View>
         {!!error && <Text style={styles.error}>{error}</Text>}
+        {!items && !error && <ActivityIndicator color="#007AC2" style={{ paddingVertical: 32 }} />}
         {items?.length === 0 && <Text style={styles.empty}>لا توجد جرعات اليوم.</Text>}
         {items?.map((dose) => {
           const done = dose.status === 'taken';
