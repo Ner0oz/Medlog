@@ -12,6 +12,20 @@ The app finds the API on the computer that runs `npm start`. For an API somewher
 
 Sign in with `patient@medlog.example` or `relative@medlog.example` and the password `demo-password`.
 
+## The online version
+
+The same app also runs in a browser, for visitors who want to try it:
+
+```
+EXPO_PUBLIC_DEMO=true EXPO_PUBLIC_API_URL=https://api.example.com npx expo export --platform web
+```
+
+- **No accounts.** A button starts a private demo with made-up people, deleted after 24 hours. The API needs `Demo:Sessions` set to `true`.
+- **A sleeping server.** Free hosting sleeps when idle. The app wakes it, shows a window while it waits, and continues by itself. After three minutes it says that the server is down.
+- **On a computer** the app is shown inside a phone.
+
+It can't show reminders, and there is nowhere to keep pictures.
+
 ## Where things are
 
 | Folder | Contents |

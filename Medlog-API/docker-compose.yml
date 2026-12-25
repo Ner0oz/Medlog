@@ -31,6 +31,7 @@ services:
       Database__MigrateOnStart: "true"
       Demo__Seed: "true"
       Demo__Password: demo-password
+      Demo__Sessions: "true"
     ports:
       # Set MEDLOG_BIND=0.0.0.0 to let a phone on your Wi-Fi reach it.
       - "${MEDLOG_BIND:-127.0.0.1}:5033:8080"

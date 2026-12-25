@@ -85,8 +85,7 @@ return Ok(new { uploadUrl = absolute, path = objectPath });
 // AvatarsController.cs
 
 [HttpPut("upload")]
-[DisableRequestSizeLimit]                              // allow large bodies
-[RequestFormLimits(MultipartBodyLengthLimit = long.MaxValue)]
+[RequestSizeLimit(5 * 1024 * 1024)]                    // the app sends a 512-pixel picture, and it is held in memory
 public async Task<IActionResult> UploadProxy(
     [FromQuery] Guid subjectId,
     [FromQuery] string path,

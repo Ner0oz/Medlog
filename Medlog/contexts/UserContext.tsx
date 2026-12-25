@@ -8,6 +8,7 @@ type UserContextType = {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   signUp: (account: session.NewAccount) => Promise<void>;
+  startDemo: () => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -27,6 +28,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
     loading,
     login: async (email, password) => setUser(await session.login(email, password)),
     signUp: async (account) => setUser(await session.signUp(account)),
+    startDemo: async () => setUser(await session.startDemo()),
     logout: async () => { await session.endSession(); setUser(null); },
   };
   return <UserContext.Provider value={value}>{children}</UserContext.Provider>;

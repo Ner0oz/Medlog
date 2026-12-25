@@ -38,6 +38,8 @@ An `appsettings.Local.json` file wins over these, so move it away first if it po
 | `Database:MigrateOnStart` | Creates or updates the tables on start. Off by default. |
 | `Demo:Seed` | Adds the sample interactions. Off by default. |
 | `Demo:Password` | With `Demo:Seed`, also adds the two demo accounts. Never set it on a public address. |
+| `Demo:Sessions` | Lets visitors of the online app start a private demo, deleted after 24 hours. Off by default. |
+| `Proxy:ClientIpHeader` | The header with the visitor's address, for limiting demos behind a proxy. Only name one that the proxy always overwrites. |
 | `Accounts:Enabled` | Set to `false` to switch off sign-up and login, so people can only come from Mawid. |
 | `Mawid:SigningKey` | Turns on the link with Mawid. At least 32 characters, the same as Mawid's `MedLog:SigningKey`, and different from `Jwt:Key`. |
 | `Demo:MawidPatientId` | Gives the demo patient's record to Mawid's demo patient. |
@@ -51,7 +53,7 @@ The tables in the old Supabase project were made by hand, so **do not turn on `D
 
 ## Who can see what
 
-Every endpoint needs a signed-in user, except sign-up, login and the interaction checker, which only receives drug names. A person's record can be read by anyone linked to it, and changed only by those with the `editor` or `owner` role.
+Every endpoint needs a signed-in user, except sign-up, login, starting a demo, and the interaction checker, which only receives drug names. A person's record can be read by anyone linked to it, and changed only by those with the `editor` or `owner` role.
 
 ## Working with Mawid
 

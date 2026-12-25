@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useUser } from '../contexts/UserContext';
 import { describeError } from '../services/api';
+import { IS_DEMO } from '../services/server';
 import { scale } from '../utils/scale';
 
 export default function LoginScreen() {
@@ -19,7 +20,18 @@ export default function LoginScreen() {
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { login } = useUser();
+  const { login, startDemo } = useUser();
+
+  const handleDemo = async () => {
+    setErr('');
+    setLoading(true);
+    try {
+      await startDemo();
+    } catch (e) {
+      setErr(describeError(e, { 429: 'بدأت عدة عروض خلال وقت قصير. انتظر دقيقة ثم حاول.', 503: 'يجرّب التطبيق عدد كبير الآن. حاول لاحقاً.' }));
+      setLoading(false);
+    }
+  };
 
   const handleLogin = async () => {
     setErr('');
@@ -55,7 +67,16 @@ export default function LoginScreen() {
         resizeMode="contain"
       />
 
-      {/* Form */}
+      {IS_DEMO ? (
+        <View style={styles.form}>
+          <Text style={styles.demoText}>جرّب التطبيق ببيانات أشخاص غير حقيقيين، دون تسجيل. نسختك خاصة بك وتُحذف بعد 24 ساعة.</Text>
+          <Text style={styles.demoTextEn}>Try the app with made-up people. No sign-up. Your copy is private and deleted after 24 hours.</Text>
+          {err ? <Text style={styles.errorText}>{err}</Text> : null}
+          <TouchableOpacity style={[styles.primaryBtn, loading && { opacity: 0.7 }]} onPress={handleDemo} activeOpacity={0.85} disabled={loading} accessibilityRole="button">
+            {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>جرّب التطبيق · Try the demo</Text>}
+          </TouchableOpacity>
+        </View>
+      ) : (
       <View style={styles.form}>
         {/* Email */}
         <Text style={styles.label}>البريد الإلكتروني</Text>
@@ -130,6 +151,7 @@ export default function LoginScreen() {
           </TouchableOpacity>
         </View>
       </View>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -260,6 +282,9 @@ const styles = StyleSheet.create({
     fontSize: scale(16),
     fontWeight: '700'
   },
+
+  demoText: { color: '#374151', fontSize: scale(16), lineHeight: scale(26), textAlign: 'center', writingDirection: 'rtl' },
+  demoTextEn: { color: '#4B5563', fontSize: scale(14), lineHeight: scale(21), textAlign: 'center', marginTop: scale(10) },
 
   /* Error text */
   errorText: {

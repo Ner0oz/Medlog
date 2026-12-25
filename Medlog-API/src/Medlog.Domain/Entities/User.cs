@@ -32,6 +32,9 @@ public sealed class User
         return user;
     }
 
+    /// <summary>A made-up person for someone trying the app. Without a password nobody can log in to it.</summary>
+    public static User ForDemo(DateTimeOffset expiresAt) => new($"{Guid.NewGuid():N}@demo.invalid", "") { DemoExpiresAt = expiresAt };
+
     public void LinkToMawid(Guid mawidUserId) => MawidUserId = mawidUserId;
 
     public void SetPasswordHash(string hash) => PasswordHash = hash;

@@ -9,7 +9,7 @@ namespace Medlog.Infrastructure.Auth;
 
 public sealed class TokenService(IConfiguration config) : ITokenService
 {
-    public string CreateAccessToken(Guid userId, string email)
+    public string CreateAccessToken(Guid userId, string email, DateTimeOffset? expiresAt = null)
     {
         var keyStr = config["Jwt:Key"] ?? throw new Exception("Jwt:Key missing");
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(keyStr));
@@ -32,7 +32,7 @@ public sealed class TokenService(IConfiguration config) : ITokenService
             issuer:   config["Jwt:Issuer"],
             audience: config["Jwt:Audience"],
             claims:   claims,
-            expires:  DateTime.UtcNow.AddMinutes(minutes),
+            expires:  expiresAt?.UtcDateTime ?? DateTime.UtcNow.AddMinutes(minutes),
             signingCredentials: creds
         );
 
